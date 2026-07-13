@@ -53,7 +53,7 @@
 </template>
 
 <script>
-	const goodsInfoObj = uniCloud.importObject('goodsInfoObj')
+	import { goodsApi } from '@/api/request.js'
 
 	export default {
 		name: 'goods-popup',
@@ -82,12 +82,6 @@
 			}
 		},
 		methods: {
-			gotoLogin() {
-				uni.navigateTo({
-					url: '/uni_modules/uni-id-pages/pages/login/login-withoutpwd'
-				})
-			},
-
 			cancel() {
 				this.isEditing = false
 				this.$emit('update:show', false)
@@ -101,14 +95,14 @@
 			},
 			async handleConfirm() {
 				try {
-					if(this.localGoods.goods_name === ''){
+					if (this.localGoods.goods_name === '') {
 						uni.showToast({
 							title: '名称必填',
 							icon: 'none'
 						});
 						return
 					}
-					
+
 					this.localGoods.goods_price = parseFloat(this.localGoods.goods_price)
 					if (isNaN(this.localGoods.goods_price) || this.localGoods.goods_price < 0) {
 						uni.showToast({
@@ -117,21 +111,17 @@
 						});
 						return
 					}
-					
-					if(this.localGoods.goods_num){
+
+					if (this.localGoods.goods_num) {
 						this.localGoods.goods_num = parseFloat(this.localGoods.goods_num)
 					}
 
-					const res = await goodsInfoObj.updateGoods(this.localGoods)
-					console.log(res)
+					const res = await goodsApi.updateGoods(this.localGoods)
 					if (res.code === -1) {
 						uni.showToast({
 							title: '未登录/登录过期',
 							icon: 'none'
 						})
-						setTimeout(() => {
-							this.gotoLogin()
-						}, 1000)
 						return
 					}
 					this.isEditing = false
@@ -152,7 +142,7 @@
 					success: async (res) => {
 						if (res.confirm) {
 							try {
-								const rescode = await goodsInfoObj.removeGoods({
+								const rescode = await goodsApi.removeGoods({
 									_id: this.goods._id
 								})
 								if (rescode.code === -1) {
@@ -160,9 +150,6 @@
 										title: '未登录/登录过期',
 										icon: 'none'
 									})
-									setTimeout(() => {
-										this.gotoLogin()
-									}, 1000)
 									return
 								}
 								uni.showToast({
@@ -234,7 +221,6 @@
 	.form-item {
 		margin-bottom: 10rpx;
 	}
-
 
 	.label {
 		font-size: 28rpx;

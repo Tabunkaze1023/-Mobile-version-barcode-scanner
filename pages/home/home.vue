@@ -50,7 +50,7 @@
 </template>
 
 <script>
-	const goodsInfoObj = uniCloud.importObject('goodsInfoObj')
+	import { goodsApi } from '@/api/request.js'
 
 	export default {
 		data() {
@@ -86,8 +86,9 @@
 			},
 
 			gotoLogin() {
-				uni.navigateTo({
-					url: '/uni_modules/uni-id-pages/pages/login/login-withoutpwd'
+				uni.showToast({
+					title: '请先登录',
+					icon: 'none'
 				})
 			},
 
@@ -124,7 +125,7 @@
 
 			async handleScanResult(code) {
 				try {
-					const res = await goodsInfoObj.findGoods(code)
+					const res = await goodsApi.findGoods(code)
 					if (res.code === 0) {
 						this.currentGoods = res.data
 						this.showGoodsPopup = true
@@ -180,7 +181,7 @@
 						this.newGoods.goods_num = parseFloat(this.newGoods.goods_num)
 					}
 					
-					const res = await goodsInfoObj.addGoods(this.newGoods)
+					const res = await goodsApi.addGoods(this.newGoods)
 					if(res.code===-1){
 						uni.showToast({
 							title: '未登录/登录过期',

@@ -30,17 +30,15 @@
 		<view class="empty-result" v-else-if="searched">
 			<text class="empty-text">未找到相关商品</text>
 		</view>
-		
+
 		<!-- 商品详情弹窗 -->
 		<goods-popup :show="showPopup" :goods="currentGoods" @update:show="showPopup = $event" @refresh="refreshList" />
-		
+
 	</view>
 </template>
 
 <script>
-
-
-	const goodsInfoObj = uniCloud.importObject('goodsInfoObj')
+	import { goodsApi } from '@/api/request.js'
 
 	export default {
 		data() {
@@ -80,21 +78,16 @@
 			},
 			async searchGoods() {
 				try {
-					const res = await goodsInfoObj.searchGoods({
+					const res = await goodsApi.searchGoods({
 						keyword: this.searchKeyword,
 						page: this.page,
 						pageSize: this.pageSize
 					})
-					if(res.code===-1){
+					if (res.code === -1) {
 						uni.showToast({
 							title: '未登录/登录过期',
-							icon:'none'
+							icon: 'none'
 						})
-						setTimeout(()=>{
-							uni.navigateTo({
-								url: '/uni_modules/uni-id-pages/pages/login/login-withoutpwd'
-							})
-						},1000)
 						return
 					}
 

@@ -1,14 +1,14 @@
 <template>
 	<view class="container">
-		<!-- 扫码区域 -->
-		<view class="camera-section">
-			<camera device-position="back" flash="off" class="camera" mode="scanCode"
-				@scancode="handleScanWithThrottle" />
-			<view class="scan-overlay">
-				<view class="scan-line"></view>
+		<!-- 手动输入条形码区域 -->
+		<view class="input-section">
+			<view class="input-box">
+				<input class="barcode-input" v-model="barcodeInput" placeholder="输入商品条形码" confirm-type="search"
+					@confirm="handleManualInput" />
+				<button class="input-btn" @click="handleManualInput">查找</button>
 			</view>
-			<view class="scan-tips">
-				<text class="tips-text">将商品二维码放入框内</text>
+			<view class="input-tips">
+				<text class="tips-text">输入商品条形码添加到结算列表</text>
 			</view>
 		</view>
 
@@ -34,7 +34,6 @@
 						</view>
 						<view class="delete-btn-wrapper">
 							<button class="delete-btn" @click="removeItem(index)">
-								<text class="iconfont icon-delete"></text>
 								<text class="delete-text">删除</text>
 							</button>
 						</view>
@@ -45,7 +44,7 @@
 			<!-- 空状态 -->
 			<view class="empty-state" v-else>
 				<image class="empty-icon" src="/static/empty-cart.png"></image>
-				<text class="empty-text">暂无商品，请扫码添加</text>
+				<text class="empty-text">暂无商品，请输入条形码添加</text>
 			</view>
 		</view>
 
@@ -53,7 +52,6 @@
 		<view class="footer" :class="{'has-goods': goodsList.length > 0}">
 			<view class="total-info">
 				<button class="clear-btn" @click="showClearConfirm" v-if="goodsList.length > 0">
-					<text class="iconfont icon-delete"></text>
 					<text>清空</text>
 				</button>
 				<text class="total-label">合计：</text>
@@ -64,16 +62,13 @@
 </template>
 
 <script>
-	const goodsInfoObj = uniCloud.importObject('goodsInfoObj')
-	import {
-		store
-	} from '@/uni_modules/uni-id-pages/common/store.js'
+	import { goodsApi } from '@/api/request.js'
 
 	export default {
 		data() {
 			return {
 				goodsList: [],
-				scanning: false,
+				barcodeInput: '',
 				lastScanTime: 0
 			}
 		},
@@ -85,62 +80,46 @@
 			}
 		},
 		methods: {
-			// 添加限流处理方法
-			handleScanWithThrottle(e) {
-				const currentTime = Date.now()
-				if (this.scanning) {
+			async handleManualInput() {
+				const code = this.barcodeInput.trim()
+				if (!code) {
+					uni.showToast({
+						title: '请输入条形码',
+						icon: 'none'
+					})
 					return
 				}
-
-				if (currentTime - this.lastScanTime < 2000) {
-					return
-				}
-				this.lastScanTime = currentTime
-
-				// 调用原来的扫码处理方法
-				this.handleScan(e)
-
-
+				await this.handleScan(code)
+				this.barcodeInput = ''
 			},
 
-			async handleScan(e) {
-				if (this.scanning) return
-				this.scanning = true
+			async handleScan(code) {
 				try {
-					const code = e.detail.result
-					console.log('handleScan', code)
 					// 检查是否已存在
 					const existingItem = this.goodsList.find(item => item.goods_sn === code)
 					if (existingItem) {
-						// 已存在则直接增加数量
 						const index = this.goodsList.indexOf(existingItem)
 						this.updateQuantity(index, 1)
-						this.scanning = false
 						return
 					}
 
-					const res = await goodsInfoObj.findGoods(code)
+					const res = await goodsApi.findGoods(code)
 
 					if (res.code === 0) {
 						const goods = res.data
-						// 添加新商品
 						this.goodsList.unshift({
 							...goods,
 							quantity: 1,
 							isNew: true
 						})
-
-						// 移除新商品标记（用于动画）
 						setTimeout(() => {
 							this.goodsList[0].isNew = false
 						}, 500)
-
 					} else if (res.code === -1) {
-						setTimeout(() => {
-							uni.navigateTo({
-								url: '/uni_modules/uni-id-pages/pages/login/login-withoutpwd'
-							})
-						}, 1000)
+						uni.showToast({
+							title: '未登录/登录过期',
+							icon: 'none'
+						})
 					} else {
 						uni.showToast({
 							title: '商品不存在',
@@ -149,17 +128,14 @@
 					}
 				} catch (e) {
 					uni.showToast({
-						title: '扫描失败',
+						title: '查询失败',
 						icon: 'error'
 					})
-				} finally {
-					this.scanning = false
 				}
 			},
 			updateQuantity(index, change) {
 				const newQuantity = this.goodsList[index].quantity + change
 				if (newQuantity < 1) return
-
 				this.goodsList[index].quantity = newQuantity
 			},
 			removeItem(index) {
@@ -196,51 +172,48 @@
 		background: #f5f5f5;
 	}
 
-	.camera-section {
-		position: relative;
-		width: 100%;
-		height: 350rpx;
-		background: #000;
+	.input-section {
+		padding: 30rpx;
+		background: #fff;
 	}
 
-	.camera {
-		width: 100%;
-		height: 100%;
+	.input-box {
+		display: flex;
+		align-items: center;
+		gap: 20rpx;
 	}
 
-	.scan-overlay {
-		position: absolute;
-		top: 50%;
-		left: 50%;
-		transform: translate(-50%, -50%);
-		width: 100%;
-		height: 400rpx;
-		border: 2rpx solid rgba(255, 255, 255, 0.6);
-		border-radius: 20rpx;
+	.barcode-input {
+		flex: 1;
+		height: 80rpx;
+		border: 2rpx solid #ddd;
+		border-radius: 16rpx;
+		padding: 0 24rpx;
+		font-size: 28rpx;
+		background: #f9f9f9;
 	}
 
-	.scan-line {
-		position: absolute;
-		top: 0;
-		left: 0;
-		width: 100%;
-		height: 4rpx;
+	.input-btn {
+		height: 80rpx;
+		padding: 0 40rpx;
 		background: #007AFF;
-		animation: scan 2s linear infinite;
+		color: #fff;
+		border-radius: 16rpx;
+		font-size: 28rpx;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		white-space: nowrap;
 	}
 
-	.scan-tips {
-		position: absolute;
-		bottom: 40rpx;
-		left: 0;
-		right: 0;
+	.input-tips {
 		text-align: center;
+		padding: 16rpx 0 0;
 	}
 
 	.tips-text {
-		color: #fff;
-		font-size: 28rpx;
-		text-shadow: 0 2rpx 4rpx rgba(0, 0, 0, 0.3);
+		color: #999;
+		font-size: 24rpx;
 	}
 
 	.goods-section {
@@ -363,12 +336,6 @@
 		padding: 0 20rpx;
 	}
 
-	.delete-btn .icon-delete {
-		font-size: 28rpx;
-		color: #fff;
-		margin-right: 8rpx;
-	}
-
 	.delete-btn .delete-text {
 		font-size: 24rpx;
 		color: #fff;
@@ -421,20 +388,6 @@
 		font-size: 40rpx;
 		color: #ff3b30;
 		font-weight: 600;
-	}
-
-	@keyframes scan {
-		0% {
-			top: 0;
-		}
-
-		50% {
-			top: 100%;
-		}
-
-		100% {
-			top: 0;
-		}
 	}
 
 	@keyframes slideIn {

@@ -8,7 +8,7 @@
 			</view>
 			<view class="user-info">
 				<view class="nickname-wrapper" @click="showNicknameInput">
-					<text class="nickname">{{ userInfo.nickname || '未登录' }}</text>
+					<text class="nickname">{{ userInfo.nickname || '本地用户' }}</text>
 					<text class="iconfont icon-edit"></text>
 				</view>
 			</view>
@@ -68,11 +68,11 @@
 
 		<uni-popup ref="exportPopup" type="center">
 			<view class="popup-content">
-				<view class="popup-title">复制成功√</view>
-				<view class="export-content">您已复制下载连接，请粘贴到【浏览器】中下载。当前连接10分钟后过期</view>
+				<view class="popup-title">导出成功</view>
+				<view class="export-content">Excel文件已生成，点击下方按钮下载</view>
 				<input class="tmpurl-input" v-model="tmpurl" />
 				<view class="popup-buttons">
-					<button class="confirm-btn" @click="coypContent">复制</button>
+					<button class="confirm-btn" @click="coypContent">复制链接</button>
 					<button class="confirm-btn" @click="closeexportPopup">好的</button>
 				</view>
 			</view>
@@ -81,9 +81,7 @@
 </template>
 
 <script>
-	const db = uniCloud.database()
-	const goodsExportImport = uniCloud.importObject('goodsExportImport')
-	import * as XLSX from 'xlsx';
+	import { userApi, exportImportApi, feedbackApi } from '@/api/request.js'
 
 	export default {
 		data() {
@@ -101,7 +99,7 @@
 		methods: {
 			handleModel() {
 				uni.navigateTo({
-					url: "/pages/subpack/explanation/explanation"
+					url: "/pages/subpack/explanation/Explanation"
 				})
 			},
 
@@ -116,38 +114,33 @@
 
 			gotoLogin() {
 				uni.showToast({
-					title: '未登录/登录过期',
+					title: '请先登录',
 					icon: 'none'
 				})
-
-				setTimeout(() => {
-					uni.navigateTo({
-						url: '../../uni_modules/uni-id-pages/pages/login/login-withoutpwd'
-					})
-				}, 1000)
 			},
 
 			async getUserInfo() {
 				try {
-					let userInfo = uni.getStorageSync('uni-id-pages-userInfo')
-					if (this.isJSON(userInfo)) {
-						userInfo = JSON.parse(userInfo)
+					const res = await userApi.getInfo()
+					if (res.code === 0) {
+						this.userInfo = res.data
+						uni.setStorageSync('uni-id-pages-userInfo', JSON.stringify(res.data))
 					}
-					this.userInfo = userInfo || {}
 				} catch (error) {
 					console.error('获取用户信息时发生错误:', error);
+					// 使用本地默认
+					let localInfo = uni.getStorageSync('uni-id-pages-userInfo')
+					if (localInfo) {
+						this.userInfo = typeof localInfo === 'string' ? JSON.parse(localInfo) : localInfo
+					} else {
+						this.userInfo = { _id: 1, nickname: '本地用户', avatar_file: '' }
+						uni.setStorageSync('uni-id-pages-userInfo', JSON.stringify(this.userInfo))
+					}
 				}
 			},
 
-
 			showNicknameInput() {
-				console.log(this.userInfo.nickname)
-				if (typeof this.userInfo.nickname === 'undefined') {
-					console.log(this.userInfo.nickname)
-					this.gotoLogin()
-					return
-				}
-				this.newNickname = this.userInfo.nickname || '未知'
+				this.newNickname = this.userInfo.nickname || '本地用户'
 				this.$refs.nicknamePopup.open()
 			},
 
@@ -155,241 +148,149 @@
 				this.$refs.nicknamePopup.close()
 			},
 
-
-			changeAvatar() {
-				if (typeof this.userInfo.avatar_file === 'undefined') {
-					this.gotoLogin()
-					return
-				}
+			async changeAvatar() {
 				uni.chooseImage({
 					count: 1,
 					sizeType: ['compressed'],
 					sourceType: ['album', 'camera'],
 					success: async (res) => {
 						const tempFilePath = res.tempFilePaths[0]
-
-						// 显示上传中提示
-						uni.showLoading({
-							title: '上传中...'
-						})
-						console.log(tempFilePath)
+						uni.showLoading({ title: '上传中...' })
 						try {
-							// 上传图片到云存储
-							const uploadRes = await uniCloud.uploadFile({
-								filePath: tempFilePath,
-								cloudPath: `avatar/${Date.now()}_${Math.random().toString(36).substring(2, 8)}.jpg`
-							})
-							const tempFileURL = await uniCloud.getTempFileURL({
-								fileList: [uploadRes.fileID]
-							})
-
-							let avatarUrl = tempFileURL.fileList[0].tempFileURL
-
-							const questionMarkIndex = avatarUrl.indexOf('?');
-							if (questionMarkIndex !== -1) {
-								avatarUrl = avatarUrl.substring(0, questionMarkIndex);
+							const uploadRes = await userApi.uploadAvatar(tempFilePath)
+							if (uploadRes.code === 0) {
+								this.userInfo.avatar_file = uploadRes.data.url
+								uni.setStorageSync('uni-id-pages-userInfo', JSON.stringify(this.userInfo))
+								uni.hideLoading()
+								uni.showToast({ title: '头像更新成功', icon: 'success' })
+							} else {
+								uni.hideLoading()
+								uni.showToast({ title: '上传失败', icon: 'error' })
 							}
-
-							// 更新用户信息
-							await db.collection('uni-id-users').doc(this.userInfo._id).update({
-								avatar_file: avatarUrl
-							})
-
-							// 更新本地存储
-							this.userInfo.avatar_file = avatarUrl
-
-
-							uni.setStorageSync('uni-id-pages-userInfo', JSON.stringify(this.userInfo))
-
-							uni.hideLoading()
-							uni.showToast({
-								title: '头像更新成功',
-								icon: 'success'
-							})
 						} catch (e) {
-							console.error('头像更新失败:', e)
 							uni.hideLoading()
-							uni.showToast({
-								title: e.message || '上传失败',
-								icon: 'error'
-							})
+							uni.showToast({ title: '上传失败', icon: 'error' })
 						}
 					},
-					fail: (err) => {
-						console.error('选择图片失败:', err)
-						uni.showToast({
-							title: '选择图片失败',
-							icon: 'none'
-						})
+					fail: () => {
+						uni.showToast({ title: '选择图片失败', icon: 'none' })
 					}
 				})
 			},
 
 			async updateNickname() {
 				if (!this.newNickname.trim()) {
-					uni.showToast({
-						title: '昵称不能为空',
-						icon: 'none'
-					})
+					uni.showToast({ title: '昵称不能为空', icon: 'none' })
 					return
 				}
 
 				try {
-
-					console.log(this.userInfo._id)
-					await db.collection('uni-id-users').where('_id==$env.uid').update({
-						nickname: this.newNickname
-					})
-
+					await userApi.updateNickname(this.newNickname)
 					this.userInfo.nickname = this.newNickname
 					uni.setStorageSync('uni-id-pages-userInfo', JSON.stringify(this.userInfo))
-
 					this.closeNicknamePopup()
-					uni.showToast({
-						title: '昵称更新成功',
-						icon: 'success'
-					})
+					uni.showToast({ title: '昵称更新成功', icon: 'success' })
 				} catch (e) {
-					uni.showToast({
-						title: '更新失败',
-						icon: 'error'
-					})
+					uni.showToast({ title: '更新失败', icon: 'error' })
 				}
 			},
 
 			async handleImport() {
 				try {
-					// 选择文件
-					const chooseRes = await uni.chooseMessageFile({
+					// H5 环境使用文件选择
+					// #ifdef H5
+					const input = document.createElement('input')
+					input.type = 'file'
+					input.accept = '.xlsx'
+					input.onchange = async (e) => {
+						const file = e.target.files[0]
+						if (!file) return
+
+						uni.showLoading({ title: '导入中...' })
+						const formData = new FormData()
+						formData.append('file', file)
+						formData.append('userId', this.userInfo._id || 1)
+
+						try {
+							const response = await fetch('http://localhost:3000/api/upload/excel', {
+								method: 'POST',
+								body: formData
+							})
+							const result = await response.json()
+							uni.hideLoading()
+
+							if (result.code === 200 && result.data) {
+								const importRes = await exportImportApi.importGoods(result.data)
+								if (importRes.code === -1) {
+									this.gotoLogin()
+									return
+								}
+								uni.showToast({ title: importRes.message, icon: 'none', duration: 2000 })
+							} else {
+								uni.showToast({ title: result.message || '导入失败', icon: 'none', duration: 2000 })
+							}
+						} catch (err) {
+							uni.hideLoading()
+							uni.showToast({ title: '导入失败', icon: 'none' })
+						}
+					}
+					input.click()
+					// #endif
+
+					// #ifndef H5
+					// 非H5环境使用 uni.chooseFile
+					uni.chooseFile({
 						count: 1,
-						type: 'file',
-						extension: ['xlsx', '.xlsx']
-					});
-
-					const filePath = chooseRes.tempFiles[0].path
-
-					// 创建文件系统管理器
-					const fs = wx.getFileSystemManager();
-
-					// 读取文件内容
-					let fileData;
-					try {
-						fileData = fs.readFileSync(filePath, 'base64');
-					} catch (error) {
-						uni.showToast({
-							title: '读取文件失败',
-							icon: 'none',
-							duration: 2000
-						});
-						return;
-					}
-
-					// 使用 xlsx 解析 Excel 文件
-					const workbook = XLSX.read(fileData, {
-						type: 'base64'
-					});
-					const worksheet = workbook.Sheets[workbook.SheetNames[0]];
-
-					// 将工作表转换为 JSON 数据
-					const jsonData = XLSX.utils.sheet_to_json(worksheet, {
-						header: 1
-					});
-					jsonData.shift()
-
-					console.log(jsonData)
-
-					// 检查 goods_price 列是否包含非数字
-					const hasNonNumericPrice = jsonData.some(row => {
-						const price = row[2];
-						return !(typeof price === 'number' && !isNaN(price) && Number(price) >= 0);
-					});
-
-					// 检查名字是否有空
-					const hasEmptyName = jsonData.some(row => {
-						const name = row[1];
-						return !name || name.trim() === '';
-					});
-
-					const hasNum = jsonData.some(row => {
-						const num = row[3]
-						return !(num === '' || num === null || num === undefined || (typeof num ===
-							'number' && !isNaN(num) && Number(num) >= 0))
-					});
-
-
-					if (hasNonNumericPrice) {
-						uni.showToast({
-							title: '价格列包含非数字或者负数,请修改后重新上传',
-							icon: 'none',
-							duration: 2000
-						});
-						return;
-					} else if (hasEmptyName) {
-						uni.showToast({
-							title: '商品名称不能为空',
-							icon: 'none',
-							duration: 2000
-						});
-						return;
-					} else if (hasNum) {
-						uni.showToast({
-							title: '数量列包含非数字或者负数,请修改后重新上传',
-							icon: 'none',
-							duration: 2000
-						});
-						return;
-					}
-					// console.log(hasNonNumericPrice,hasEmptyName)
-					console.log(jsonData)
-
-					// 调用云对象处理数据
-					const res = await goodsExportImport.importGoods(jsonData);
-					console.log('返回', res)
-					if (res.code === 500) {
-						uni.showToast({
-							title: res.message,
-							icon: 'none',
-							duration: 2000
-						})
-					} else if (res.code === -1) {
-						this.gotoLogin()
-						return
-					} else {
-						uni.showToast({
-							title: res.message,
-							icon: 'none',
-							duration: 2000
-						})
-					}
-
+						extension: ['.xlsx'],
+						success: async (res) => {
+							const filePath = res.tempFiles[0].path
+							uni.showLoading({ title: '导入中...' })
+							uni.uploadFile({
+								url: 'http://localhost:3000/api/upload/excel',
+								filePath,
+								name: 'file',
+								formData: { userId: this.userInfo._id || 1 },
+								success: async (uploadRes) => {
+									const result = JSON.parse(uploadRes.data)
+									uni.hideLoading()
+									if (result.code === 200 && result.data) {
+										const importRes = await exportImportApi.importGoods(result.data)
+										if (importRes.code === -1) {
+											this.gotoLogin()
+											return
+										}
+										uni.showToast({ title: importRes.message, icon: 'none', duration: 2000 })
+									} else {
+										uni.showToast({ title: result.message || '导入失败', icon: 'none', duration: 2000 })
+									}
+								},
+								fail: () => {
+									uni.hideLoading()
+									uni.showToast({ title: '上传失败', icon: 'none' })
+								}
+							})
+						}
+					})
+					// #endif
 				} catch (error) {
 					console.log(error)
 				}
 			},
 
-
-
 			async handleExport() {
 				try {
-					const res = await goodsExportImport.exportGoods();
+					const res = await exportImportApi.exportGoods()
 					if (res.code === 200) {
 						this.tmpurl = res.downloadUrl
 						this.$refs.exportPopup.open()
-						this.coypContent(this.tmpurl)
 					} else if (res.code === -1) {
 						this.gotoLogin()
 						return
 					} else {
-						uni.showToast({
-							title: '导出失败',
-							icon: 'none'
-						})
+						uni.showToast({ title: '导出失败', icon: 'none' })
 					}
 				} catch (e) {
-					uni.showToast({
-						title: '导出失败',
-						icon: 'none'
-					})
+					uni.showToast({ title: '导出失败', icon: 'none' })
 				}
 			},
 
@@ -397,16 +298,10 @@
 				uni.setClipboardData({
 					data: this.tmpurl,
 					success: () => {
-						uni.showToast({
-							title: '复制成功',
-							icon: 'success'
-						})
+						uni.showToast({ title: '复制成功', icon: 'success' })
 					},
 					fail: () => {
-						uni.showToast({
-							title: '复制失败',
-							icon: 'none'
-						})
+						uni.showToast({ title: '复制失败', icon: 'none' })
 					}
 				})
 			},
@@ -416,12 +311,6 @@
 			},
 
 			async showFeedback() {
-				const res = await goodsExportImport.checkLogin()
-				console.log(res.code)
-				if (res.code === -1) {
-					this.gotoLogin()
-					return
-				}
 				this.$refs.feedbackPopup.open()
 			},
 			closeFeedbackPopup() {
@@ -431,47 +320,27 @@
 			async submitFeedback() {
 				const regex = /^1[3-9]\d{9}$/;
 				if (!this.feedbackContent.trim()) {
-					uni.showToast({
-						title: '请输入反馈内容',
-						icon: 'none'
-					})
+					uni.showToast({ title: '请输入反馈内容', icon: 'none' })
 					return
 				} else if (this.mobile === '') {
-					uni.showToast({
-						title: '手机号不能为空',
-						icon: 'none'
-					})
+					uni.showToast({ title: '手机号不能为空', icon: 'none' })
 					return
 				} else if (!regex.test(this.mobile)) {
-					console.log(this.mobile);
-					uni.showToast({
-						title: '请输入有效的手机号',
-						icon: 'none'
-					})
+					uni.showToast({ title: '请输入有效的手机号', icon: 'none' })
 					return
 				}
 
 				try {
-					const res = await db.collection('opendb-feedback').add({
+					const res = await feedbackApi.add({
 						user_id: this.userInfo._id,
 						content: this.feedbackContent,
-						mobile: this.mobile,
-						create_date: Date.now()
+						mobile: this.mobile
 					})
-
-					console.log(res)
 
 					this.closeFeedbackPopup()
-					uni.showToast({
-						title: '反馈提交成功',
-						icon: 'success'
-					})
+					uni.showToast({ title: '反馈提交成功', icon: 'success' })
 				} catch (e) {
-					console.log(e)
-					uni.showToast({
-						title: '提交失败',
-						icon: 'error'
-					})
+					uni.showToast({ title: '提交失败', icon: 'error' })
 				}
 			}
 
@@ -494,6 +363,7 @@
 		align-items: center;
 		margin-bottom: 30rpx;
 		box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.05);
+		animation: slideDown 0.5s ease-out;
 	}
 
 	.avatar-section {
@@ -506,24 +376,6 @@
 		height: 120rpx;
 		border-radius: 60rpx;
 		background: #eee;
-	}
-
-	.edit-badge {
-		position: absolute;
-		right: -6rpx;
-		bottom: -6rpx;
-		width: 40rpx;
-		height: 40rpx;
-		background: #007AFF;
-		border-radius: 20rpx;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-	}
-
-	.edit-badge .icon-camera {
-		color: #fff;
-		font-size: 24rpx;
 	}
 
 	.user-info {
@@ -552,6 +404,7 @@
 		border-radius: 20rpx;
 		padding: 0 20rpx;
 		box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.05);
+		animation: slideUp 0.5s ease-out;
 	}
 
 	.feature-item {
@@ -666,15 +519,6 @@
 	.confirm-btn {
 		background: #007AFF;
 		color: #fff;
-	}
-
-	/* 添加动画效果 */
-	.user-card {
-		animation: slideDown 0.5s ease-out;
-	}
-
-	.feature-list {
-		animation: slideUp 0.5s ease-out;
 	}
 
 	@keyframes slideDown {

@@ -1,4 +1,12 @@
 {
+  "name": "scanapp",
+  "version": "2.0.0",
+  "description": "码上识物铺 - 本地运行版本",
+  "scripts": {
+    "server": "cd server && node index.js",
+    "dev:h5": "echo '请使用 HBuilderX 运行到浏览器'",
+    "start": "cd server && node index.js & echo '后端服务已启动，请使用 HBuilderX 运行前端'"
+  },
   "dependencies": {
     "xlsx": "^0.18.5"
   }
