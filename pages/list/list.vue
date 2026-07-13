@@ -31,15 +31,15 @@
 </template>
 
 <script>
-	const goodsCloudObj = uniCloud.importObject('goodsInfoObj');
+	import goodsService from '@/common/services/goodsService.js'
 	export default {
 		data() {
 			return {
-				goodsList: [], // 存储商品列表数据
-				page: 1, // 当前页码
-				pageSize: 20, // 每页数据量
-				isLoading: false, // 是否正在加载数据
-				isNoMore: false, // 是否已经没有更多数据
+				goodsList: [],
+				page: 1,
+				pageSize: 20,
+				isLoading: false,
+				isNoMore: false,
 				showPopup: false,
 				currentGoods: {}
 			};
@@ -48,7 +48,6 @@
 			this.getGoods();
 		},
 		onPullDownRefresh() {
-			console.log(123);
 			this.page = 1;
 			this.pageSize = 20;
 			this.goodsList = []
@@ -56,7 +55,6 @@
 			this.getGoods();
 		},
 		onReachBottom() {
-			console.log('bottom')
 			this.getGoods();
 		},
 		methods: {
@@ -65,7 +63,7 @@
 					return;
 				}
 				this.isLoading = true;
-				const result = await goodsCloudObj.getGoodsList({
+				const result = await goodsService.getGoodsList({
 					page: this.page,
 					pageSize: this.pageSize
 				});
@@ -76,26 +74,12 @@
 					}
 					this.goodsList = [...this.goodsList, ...result.data];
 					this.page++;
-				} else if (result.code === -1) {
-					uni.showToast({
-						title: '未登录/登录过期',
-						icon: 'none'
-					});
-					this.isLoading = false;
-					uni.stopPullDownRefresh();
-					setTimeout(() => {
-						uni.navigateTo({
-							url: '/uni_modules/uni-id-pages/pages/login/login-withoutpwd'
-						})
-					}, 1000)
-					return
 				} else {
 					uni.showToast({
 						title: result.msg,
 						icon: 'none'
 					});
 				}
-				// 数据获取完成，停止下拉刷新动画
 				uni.stopPullDownRefresh();
 				this.isLoading = false;
 			},

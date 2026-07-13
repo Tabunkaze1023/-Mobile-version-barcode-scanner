@@ -38,9 +38,7 @@
 </template>
 
 <script>
-
-
-	const goodsInfoObj = uniCloud.importObject('goodsInfoObj')
+	import goodsService from '@/common/services/goodsService.js'
 
 	export default {
 		data() {
@@ -80,23 +78,11 @@
 			},
 			async searchGoods() {
 				try {
-					const res = await goodsInfoObj.searchGoods({
+					const res = await goodsService.searchGoods({
 						keyword: this.searchKeyword,
 						page: this.page,
 						pageSize: this.pageSize
 					})
-					if(res.code===-1){
-						uni.showToast({
-							title: '未登录/登录过期',
-							icon:'none'
-						})
-						setTimeout(()=>{
-							uni.navigateTo({
-								url: '/uni_modules/uni-id-pages/pages/login/login-withoutpwd'
-							})
-						},1000)
-						return
-					}
 
 					if (this.page === 1) {
 						this.goodsList = res.data

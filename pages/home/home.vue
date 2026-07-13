@@ -50,7 +50,7 @@
 </template>
 
 <script>
-	const goodsInfoObj = uniCloud.importObject('goodsInfoObj')
+	import goodsService from '@/common/services/goodsService.js'
 
 	export default {
 		data() {
@@ -69,26 +69,18 @@
 		methods: {
 			onShareAppMessage(res) {
 				console.log(res);
-				if (res.from === 'menu') { // button：来自页面内分享按钮
+				if (res.from === 'menu') {
 					return {
 						title: '我的物品录',
-						path: '/pages/home/home',
-						imageUrl: 'https://env-00jxt6l7w3we.normal.cloudstatic.cn/showPic/%E5%B1%8F%E5%B9%95%E6%88%AA%E5%9B%BE%202025-03-02%20170114.png'
+						path: '/pages/home/home'
 					}
 				}
 			},
 
 			onShareTimeline() {
 				return {
-					title: '我的物品录',
-					imageUrl: 'https://env-00jxt6l7w3we.normal.cloudstatic.cn/showPic/%E5%B1%8F%E5%B9%95%E6%88%AA%E5%9B%BE%202025-03-02%20170114.png'
+					title: '我的物品录'
 				};
-			},
-
-			gotoLogin() {
-				uni.navigateTo({
-					url: '/uni_modules/uni-id-pages/pages/login/login-withoutpwd'
-				})
 			},
 
 			goToSearch() {
@@ -124,19 +116,10 @@
 
 			async handleScanResult(code) {
 				try {
-					const res = await goodsInfoObj.findGoods(code)
+					const res = await goodsService.findGoods(code)
 					if (res.code === 0) {
 						this.currentGoods = res.data
 						this.showGoodsPopup = true
-					} else if(res.code===-1){
-						uni.showToast({
-							title: '未登录/登录过期',
-							icon:'none'
-						})
-						setTimeout(()=>{
-							this.gotoLogin()
-						},1000)
-						return
 					} else {
 						this.newGoods.goods_sn = code
 						uni.showModal({
@@ -180,22 +163,11 @@
 						this.newGoods.goods_num = parseFloat(this.newGoods.goods_num)
 					}
 					
-					const res = await goodsInfoObj.addGoods(this.newGoods)
-					if(res.code===-1){
-						uni.showToast({
-							title: '未登录/登录过期',
-							icon:'none'
-						})
-						setTimeout(()=>{
-							this.gotoLogin()
-						},1000)
-						return
-					}else{
-						uni.showToast({
-							title: '添加成功',
-							icon: 'success'
-						})
-					}
+					const res = await goodsService.addGoods(this.newGoods)
+					uni.showToast({
+						title: '添加成功',
+						icon: 'success'
+					})
 					
 					this.$refs.addPopup.close()
 					this.newGoods = {

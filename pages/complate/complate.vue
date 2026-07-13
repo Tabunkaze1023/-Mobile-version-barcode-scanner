@@ -64,10 +64,7 @@
 </template>
 
 <script>
-	const goodsInfoObj = uniCloud.importObject('goodsInfoObj')
-	import {
-		store
-	} from '@/uni_modules/uni-id-pages/common/store.js'
+	import goodsService from '@/common/services/goodsService.js'
 
 	export default {
 		data() {
@@ -85,7 +82,6 @@
 			}
 		},
 		methods: {
-			// 添加限流处理方法
 			handleScanWithThrottle(e) {
 				const currentTime = Date.now()
 				if (this.scanning) {
@@ -97,10 +93,7 @@
 				}
 				this.lastScanTime = currentTime
 
-				// 调用原来的扫码处理方法
 				this.handleScan(e)
-
-
 			},
 
 			async handleScan(e) {
@@ -108,39 +101,30 @@
 				this.scanning = true
 				try {
 					const code = e.detail.result
-					console.log('handleScan', code)
 					// 检查是否已存在
 					const existingItem = this.goodsList.find(item => item.goods_sn === code)
 					if (existingItem) {
-						// 已存在则直接增加数量
 						const index = this.goodsList.indexOf(existingItem)
 						this.updateQuantity(index, 1)
 						this.scanning = false
 						return
 					}
 
-					const res = await goodsInfoObj.findGoods(code)
+					const res = await goodsService.findGoods(code)
 
 					if (res.code === 0) {
 						const goods = res.data
-						// 添加新商品
 						this.goodsList.unshift({
 							...goods,
 							quantity: 1,
 							isNew: true
 						})
 
-						// 移除新商品标记（用于动画）
 						setTimeout(() => {
-							this.goodsList[0].isNew = false
+							if (this.goodsList.length > 0) {
+								this.goodsList[0].isNew = false
+							}
 						}, 500)
-
-					} else if (res.code === -1) {
-						setTimeout(() => {
-							uni.navigateTo({
-								url: '/uni_modules/uni-id-pages/pages/login/login-withoutpwd'
-							})
-						}, 1000)
 					} else {
 						uni.showToast({
 							title: '商品不存在',

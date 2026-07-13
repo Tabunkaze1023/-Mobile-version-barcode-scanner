@@ -53,7 +53,7 @@
 </template>
 
 <script>
-	const goodsInfoObj = uniCloud.importObject('goodsInfoObj')
+	import goodsService from '@/common/services/goodsService.js'
 
 	export default {
 		name: 'goods-popup',
@@ -82,12 +82,6 @@
 			}
 		},
 		methods: {
-			gotoLogin() {
-				uni.navigateTo({
-					url: '/uni_modules/uni-id-pages/pages/login/login-withoutpwd'
-				})
-			},
-
 			cancel() {
 				this.isEditing = false
 				this.$emit('update:show', false)
@@ -122,23 +116,22 @@
 						this.localGoods.goods_num = parseFloat(this.localGoods.goods_num)
 					}
 
-					const res = await goodsInfoObj.updateGoods(this.localGoods)
-					console.log(res)
-					if (res.code === -1) {
+					const res = await goodsService.updateGoods(this.localGoods)
+					if (res.code === 0) {
 						uni.showToast({
-							title: '未登录/登录过期',
+							title: '更新成功',
+							icon: 'success'
+						})
+					} else {
+						uni.showToast({
+							title: res.msg || '更新失败',
 							icon: 'none'
 						})
-						setTimeout(() => {
-							this.gotoLogin()
-						}, 1000)
-						return
 					}
 					this.isEditing = false
 					this.$emit('refresh')
 
 				} catch (e) {
-					console.log(e)
 					uni.showToast({
 						title: '更新失败',
 						icon: 'error'
@@ -152,25 +145,22 @@
 					success: async (res) => {
 						if (res.confirm) {
 							try {
-								const rescode = await goodsInfoObj.removeGoods({
+								const rescode = await goodsService.removeGoods({
 									_id: this.goods._id
 								})
-								if (rescode.code === -1) {
+								if (rescode.code === 0) {
 									uni.showToast({
-										title: '未登录/登录过期',
+										title: '删除成功',
+										icon: 'success'
+									})
+									this.cancel()
+									this.$emit('refresh')
+								} else {
+									uni.showToast({
+										title: rescode.msg || '删除失败',
 										icon: 'none'
 									})
-									setTimeout(() => {
-										this.gotoLogin()
-									}, 1000)
-									return
 								}
-								uni.showToast({
-									title: '删除成功',
-									icon: 'success'
-								})
-								this.cancel()
-								this.$emit('refresh')
 							} catch (e) {
 								uni.showToast({
 									title: '删除失败',

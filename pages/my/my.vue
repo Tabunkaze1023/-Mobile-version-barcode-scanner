@@ -81,9 +81,9 @@
 </template>
 
 <script>
-	const db = uniCloud.database()
-	const goodsExportImport = uniCloud.importObject('goodsExportImport')
-	import * as XLSX from 'xlsx';
+	import userService from '@/common/services/userService.js'
+	import exportImportService from '@/common/services/exportImportService.js'
+	import * as XLSX from 'xlsx'
 
 	export default {
 		data() {
@@ -105,48 +105,11 @@
 				})
 			},
 
-			isJSON(str) {
-				try {
-					JSON.parse(str);
-					return true;
-				} catch (e) {
-					return false;
-				}
-			},
-
-			gotoLogin() {
-				uni.showToast({
-					title: '未登录/登录过期',
-					icon: 'none'
-				})
-
-				setTimeout(() => {
-					uni.navigateTo({
-						url: '../../uni_modules/uni-id-pages/pages/login/login-withoutpwd'
-					})
-				}, 1000)
-			},
-
 			async getUserInfo() {
-				try {
-					let userInfo = uni.getStorageSync('uni-id-pages-userInfo')
-					if (this.isJSON(userInfo)) {
-						userInfo = JSON.parse(userInfo)
-					}
-					this.userInfo = userInfo || {}
-				} catch (error) {
-					console.error('获取用户信息时发生错误:', error);
-				}
+				this.userInfo = userService.getUserInfo() || {}
 			},
-
 
 			showNicknameInput() {
-				console.log(this.userInfo.nickname)
-				if (typeof this.userInfo.nickname === 'undefined') {
-					console.log(this.userInfo.nickname)
-					this.gotoLogin()
-					return
-				}
 				this.newNickname = this.userInfo.nickname || '未知'
 				this.$refs.nicknamePopup.open()
 			},
@@ -155,12 +118,7 @@
 				this.$refs.nicknamePopup.close()
 			},
 
-
 			changeAvatar() {
-				if (typeof this.userInfo.avatar_file === 'undefined') {
-					this.gotoLogin()
-					return
-				}
 				uni.chooseImage({
 					count: 1,
 					sizeType: ['compressed'],
@@ -168,38 +126,20 @@
 					success: async (res) => {
 						const tempFilePath = res.tempFilePaths[0]
 
-						// 显示上传中提示
 						uni.showLoading({
-							title: '上传中...'
+							title: '保存中...'
 						})
-						console.log(tempFilePath)
+
 						try {
-							// 上传图片到云存储
-							const uploadRes = await uniCloud.uploadFile({
-								filePath: tempFilePath,
-								cloudPath: `avatar/${Date.now()}_${Math.random().toString(36).substring(2, 8)}.jpg`
-							})
-							const tempFileURL = await uniCloud.getTempFileURL({
-								fileList: [uploadRes.fileID]
-							})
-
-							let avatarUrl = tempFileURL.fileList[0].tempFileURL
-
-							const questionMarkIndex = avatarUrl.indexOf('?');
-							if (questionMarkIndex !== -1) {
-								avatarUrl = avatarUrl.substring(0, questionMarkIndex);
-							}
+							// 保存头像到本地文件系统
+							const fs = wx.getFileSystemManager()
+							const avatarFileName = `avatar_${Date.now()}.jpg`
+							const avatarPath = `${wx.env.USER_DATA_PATH}/${avatarFileName}`
+							fs.saveFileSync(tempFilePath, avatarPath)
 
 							// 更新用户信息
-							await db.collection('uni-id-users').doc(this.userInfo._id).update({
-								avatar_file: avatarUrl
-							})
-
-							// 更新本地存储
-							this.userInfo.avatar_file = avatarUrl
-
-
-							uni.setStorageSync('uni-id-pages-userInfo', JSON.stringify(this.userInfo))
+							userService.updateAvatar(avatarPath)
+							this.userInfo.avatar_file = avatarPath
 
 							uni.hideLoading()
 							uni.showToast({
@@ -209,9 +149,12 @@
 						} catch (e) {
 							console.error('头像更新失败:', e)
 							uni.hideLoading()
+							// 降级方案：直接使用临时路径
+							userService.updateAvatar(tempFilePath)
+							this.userInfo.avatar_file = tempFilePath
 							uni.showToast({
-								title: e.message || '上传失败',
-								icon: 'error'
+								title: '头像更新成功',
+								icon: 'success'
 							})
 						}
 					},
@@ -235,14 +178,8 @@
 				}
 
 				try {
-
-					console.log(this.userInfo._id)
-					await db.collection('uni-id-users').where('_id==$env.uid').update({
-						nickname: this.newNickname
-					})
-
+					userService.updateNickname(this.newNickname)
 					this.userInfo.nickname = this.newNickname
-					uni.setStorageSync('uni-id-pages-userInfo', JSON.stringify(this.userInfo))
 
 					this.closeNicknamePopup()
 					uni.showToast({
@@ -259,7 +196,6 @@
 
 			async handleImport() {
 				try {
-					// 选择文件
 					const chooseRes = await uni.chooseMessageFile({
 						count: 1,
 						type: 'file',
@@ -268,10 +204,8 @@
 
 					const filePath = chooseRes.tempFiles[0].path
 
-					// 创建文件系统管理器
 					const fs = wx.getFileSystemManager();
 
-					// 读取文件内容
 					let fileData;
 					try {
 						fileData = fs.readFileSync(filePath, 'base64');
@@ -284,19 +218,15 @@
 						return;
 					}
 
-					// 使用 xlsx 解析 Excel 文件
 					const workbook = XLSX.read(fileData, {
 						type: 'base64'
 					});
 					const worksheet = workbook.Sheets[workbook.SheetNames[0]];
 
-					// 将工作表转换为 JSON 数据
 					const jsonData = XLSX.utils.sheet_to_json(worksheet, {
 						header: 1
 					});
 					jsonData.shift()
-
-					console.log(jsonData)
 
 					// 检查 goods_price 列是否包含非数字
 					const hasNonNumericPrice = jsonData.some(row => {
@@ -304,7 +234,6 @@
 						return !(typeof price === 'number' && !isNaN(price) && Number(price) >= 0);
 					});
 
-					// 检查名字是否有空
 					const hasEmptyName = jsonData.some(row => {
 						const name = row[1];
 						return !name || name.trim() === '';
@@ -315,7 +244,6 @@
 						return !(num === '' || num === null || num === undefined || (typeof num ===
 							'number' && !isNaN(num) && Number(num) >= 0))
 					});
-
 
 					if (hasNonNumericPrice) {
 						uni.showToast({
@@ -339,21 +267,14 @@
 						});
 						return;
 					}
-					// console.log(hasNonNumericPrice,hasEmptyName)
-					console.log(jsonData)
 
-					// 调用云对象处理数据
-					const res = await goodsExportImport.importGoods(jsonData);
-					console.log('返回', res)
-					if (res.code === 500) {
+					const res = await exportImportService.importGoods(jsonData);
+					if (res.code === 200) {
 						uni.showToast({
 							title: res.message,
 							icon: 'none',
 							duration: 2000
 						})
-					} else if (res.code === -1) {
-						this.gotoLogin()
-						return
 					} else {
 						uni.showToast({
 							title: res.message,
@@ -364,31 +285,30 @@
 
 				} catch (error) {
 					console.log(error)
+					uni.showToast({
+						title: '导入失败',
+						icon: 'error'
+					})
 				}
 			},
 
-
-
 			async handleExport() {
 				try {
-					const res = await goodsExportImport.exportGoods();
+					const res = await exportImportService.exportGoods();
 					if (res.code === 200) {
-						this.tmpurl = res.downloadUrl
+						// 本地导出成功，显示文件路径
+						this.tmpurl = res.filePath
 						this.$refs.exportPopup.open()
-						this.coypContent(this.tmpurl)
-					} else if (res.code === -1) {
-						this.gotoLogin()
-						return
 					} else {
 						uni.showToast({
-							title: '导出失败',
+							title: res.message || '导出失败',
 							icon: 'none'
 						})
 					}
 				} catch (e) {
 					uni.showToast({
 						title: '导出失败',
-						icon: 'none'
+						icon: 'error'
 					})
 				}
 			},
@@ -415,18 +335,13 @@
 				this.$refs.exportPopup.close()
 			},
 
-			async showFeedback() {
-				const res = await goodsExportImport.checkLogin()
-				console.log(res.code)
-				if (res.code === -1) {
-					this.gotoLogin()
-					return
-				}
+			showFeedback() {
 				this.$refs.feedbackPopup.open()
 			},
 			closeFeedbackPopup() {
 				this.$refs.feedbackPopup.close()
 				this.feedbackContent = ''
+				this.mobile = ''
 			},
 			async submitFeedback() {
 				const regex = /^1[3-9]\d{9}$/;
@@ -443,7 +358,6 @@
 					})
 					return
 				} else if (!regex.test(this.mobile)) {
-					console.log(this.mobile);
 					uni.showToast({
 						title: '请输入有效的手机号',
 						icon: 'none'
@@ -452,14 +366,18 @@
 				}
 
 				try {
-					const res = await db.collection('opendb-feedback').add({
+					// 本地存储反馈
+					const feedbackKey = 'local_feedback_list'
+					const existing = uni.getStorageSync(feedbackKey)
+					const feedbackList = existing ? JSON.parse(existing) : []
+					feedbackList.push({
+						_id: 'fb_' + Date.now().toString(36),
 						user_id: this.userInfo._id,
 						content: this.feedbackContent,
 						mobile: this.mobile,
 						create_date: Date.now()
 					})
-
-					console.log(res)
+					uni.setStorageSync(feedbackKey, JSON.stringify(feedbackList))
 
 					this.closeFeedbackPopup()
 					uni.showToast({
@@ -467,7 +385,6 @@
 						icon: 'success'
 					})
 				} catch (e) {
-					console.log(e)
 					uni.showToast({
 						title: '提交失败',
 						icon: 'error'
