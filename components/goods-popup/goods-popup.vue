@@ -53,7 +53,7 @@
 </template>
 
 <script>
-	const goodsInfoObj = uniCloud.importObject('goodsInfoObj')
+	import { goodsInfoObj } from '@/utils/localdb.js'
 
 	export default {
 		name: 'goods-popup',
@@ -83,9 +83,7 @@
 		},
 		methods: {
 			gotoLogin() {
-				uni.navigateTo({
-					url: '/uni_modules/uni-id-pages/pages/login/login-withoutpwd'
-				})
+				// 本地版无需登录，预留接口
 			},
 
 			cancel() {
@@ -108,7 +106,7 @@
 						});
 						return
 					}
-					
+
 					this.localGoods.goods_price = parseFloat(this.localGoods.goods_price)
 					if (isNaN(this.localGoods.goods_price) || this.localGoods.goods_price < 0) {
 						uni.showToast({
@@ -117,7 +115,7 @@
 						});
 						return
 					}
-					
+
 					if(this.localGoods.goods_num){
 						this.localGoods.goods_num = parseFloat(this.localGoods.goods_num)
 					}
@@ -129,9 +127,6 @@
 							title: '未登录/登录过期',
 							icon: 'none'
 						})
-						setTimeout(() => {
-							this.gotoLogin()
-						}, 1000)
 						return
 					}
 					this.isEditing = false
@@ -160,9 +155,6 @@
 										title: '未登录/登录过期',
 										icon: 'none'
 									})
-									setTimeout(() => {
-										this.gotoLogin()
-									}, 1000)
 									return
 								}
 								uni.showToast({

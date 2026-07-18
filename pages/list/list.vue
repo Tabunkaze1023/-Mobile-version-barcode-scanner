@@ -20,8 +20,7 @@
 		</view>
 		<view class="nothing" v-else-if="goodsList.length === 0 && !isLoading">
 			<text class="font">--您还未添加商品--</text>
-			<image class="empty-icon"
-				src="https://env-00jxt6l7w3we.normal.cloudstatic.cn/showPic/%E5%B1%8F%E5%B9%95%E6%88%AA%E5%9B%BE%202025-03-23%20135635.png">
+			<image class="empty-icon" src="/static/empty-cart.png">
 			</image>
 		</view>
 
@@ -31,7 +30,7 @@
 </template>
 
 <script>
-	const goodsCloudObj = uniCloud.importObject('goodsInfoObj');
+	import { goodsInfoObj as goodsCloudObj } from '@/utils/localdb.js';
 	export default {
 		data() {
 			return {
@@ -83,11 +82,6 @@
 					});
 					this.isLoading = false;
 					uni.stopPullDownRefresh();
-					setTimeout(() => {
-						uni.navigateTo({
-							url: '/uni_modules/uni-id-pages/pages/login/login-withoutpwd'
-						})
-					}, 1000)
 					return
 				} else {
 					uni.showToast({

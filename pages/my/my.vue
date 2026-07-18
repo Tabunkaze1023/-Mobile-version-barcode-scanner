@@ -68,8 +68,8 @@
 
 		<uni-popup ref="exportPopup" type="center">
 			<view class="popup-content">
-				<view class="popup-title">复制成功√</view>
-				<view class="export-content">您已复制下载连接，请粘贴到【浏览器】中下载。当前连接10分钟后过期</view>
+				<view class="popup-title">导出成功√</view>
+				<view class="export-content">已导出 Excel 文件，文件路径已复制。App 端会自动尝试打开，也可手动粘贴路径到文件管理器查看。</view>
 				<input class="tmpurl-input" v-model="tmpurl" />
 				<view class="popup-buttons">
 					<button class="confirm-btn" @click="coypContent">复制</button>
@@ -81,8 +81,8 @@
 </template>
 
 <script>
-	const db = uniCloud.database()
-	const goodsExportImport = uniCloud.importObject('goodsExportImport')
+	import { goodsExportImport } from '@/utils/localExportImport.js'
+	import { getUserInfo, setUserInfo, getCurrentUserId, saveAvatar, addFeedback } from '@/utils/localUser.js'
 	import * as XLSX from 'xlsx';
 
 	export default {
@@ -96,6 +96,11 @@
 			}
 		},
 		onLoad() {
+			// 进入页面时确保已存在本地用户
+			getCurrentUserId()
+			this.getUserInfo()
+		},
+		onShow() {
 			this.getUserInfo()
 		},
 		methods: {
@@ -115,25 +120,13 @@
 			},
 
 			gotoLogin() {
-				uni.showToast({
-					title: '未登录/登录过期',
-					icon: 'none'
-				})
-
-				setTimeout(() => {
-					uni.navigateTo({
-						url: '../../uni_modules/uni-id-pages/pages/login/login-withoutpwd'
-					})
-				}, 1000)
+				// 本地版无需登录，预留接口
 			},
 
 			async getUserInfo() {
 				try {
-					let userInfo = uni.getStorageSync('uni-id-pages-userInfo')
-					if (this.isJSON(userInfo)) {
-						userInfo = JSON.parse(userInfo)
-					}
-					this.userInfo = userInfo || {}
+					// 本地版：直接读取本地用户信息
+					this.userInfo = getUserInfo()
 				} catch (error) {
 					console.error('获取用户信息时发生错误:', error);
 				}
@@ -141,13 +134,11 @@
 
 
 			showNicknameInput() {
-				console.log(this.userInfo.nickname)
-				if (typeof this.userInfo.nickname === 'undefined') {
-					console.log(this.userInfo.nickname)
-					this.gotoLogin()
-					return
+				if (!this.userInfo._id) {
+					getCurrentUserId()
+					this.getUserInfo()
 				}
-				this.newNickname = this.userInfo.nickname || '未知'
+				this.newNickname = this.userInfo.nickname || '本地用户'
 				this.$refs.nicknamePopup.open()
 			},
 
@@ -157,9 +148,9 @@
 
 
 			changeAvatar() {
-				if (typeof this.userInfo.avatar_file === 'undefined') {
-					this.gotoLogin()
-					return
+				if (!this.userInfo._id) {
+					getCurrentUserId()
+					this.getUserInfo()
 				}
 				uni.chooseImage({
 					count: 1,
@@ -168,38 +159,22 @@
 					success: async (res) => {
 						const tempFilePath = res.tempFilePaths[0]
 
-						// 显示上传中提示
 						uni.showLoading({
 							title: '上传中...'
 						})
-						console.log(tempFilePath)
 						try {
-							// 上传图片到云存储
-							const uploadRes = await uniCloud.uploadFile({
-								filePath: tempFilePath,
-								cloudPath: `avatar/${Date.now()}_${Math.random().toString(36).substring(2, 8)}.jpg`
-							})
-							const tempFileURL = await uniCloud.getTempFileURL({
-								fileList: [uploadRes.fileID]
-							})
-
-							let avatarUrl = tempFileURL.fileList[0].tempFileURL
-
-							const questionMarkIndex = avatarUrl.indexOf('?');
-							if (questionMarkIndex !== -1) {
-								avatarUrl = avatarUrl.substring(0, questionMarkIndex);
+							// 本地版：将图片保存到本地文件系统
+							let avatarUrl
+							try {
+								avatarUrl = await saveAvatar(tempFilePath)
+							} catch (e) {
+								// 保存失败时回退使用临时路径
+								avatarUrl = tempFilePath
 							}
 
-							// 更新用户信息
-							await db.collection('uni-id-users').doc(this.userInfo._id).update({
-								avatar_file: avatarUrl
-							})
-
-							// 更新本地存储
-							this.userInfo.avatar_file = avatarUrl
-
-
-							uni.setStorageSync('uni-id-pages-userInfo', JSON.stringify(this.userInfo))
+							// 更新本地用户信息
+							setUserInfo({ avatar_file: avatarUrl })
+							this.userInfo = getUserInfo()
 
 							uni.hideLoading()
 							uni.showToast({
@@ -235,14 +210,9 @@
 				}
 
 				try {
-
-					console.log(this.userInfo._id)
-					await db.collection('uni-id-users').where('_id==$env.uid').update({
-						nickname: this.newNickname
-					})
-
-					this.userInfo.nickname = this.newNickname
-					uni.setStorageSync('uni-id-pages-userInfo', JSON.stringify(this.userInfo))
+					// 本地版：直接更新本地用户信息
+					setUserInfo({ nickname: this.newNickname })
+					this.userInfo = getUserInfo()
 
 					this.closeNicknamePopup()
 					uni.showToast({
@@ -259,23 +229,89 @@
 
 			async handleImport() {
 				try {
-					// 选择文件
+					let filePath = ''
+					let fileData = ''
+
+					// #ifdef MP-WEIXIN || MP-ALIPAY || MP-BAIDU || MP-TOUTIAO || MP-QQ
+					// 小程序端：使用 chooseMessageFile
 					const chooseRes = await uni.chooseMessageFile({
 						count: 1,
 						type: 'file',
 						extension: ['xlsx', '.xlsx']
 					});
-
-					const filePath = chooseRes.tempFiles[0].path
-
-					// 创建文件系统管理器
+					filePath = chooseRes.tempFiles[0].path
 					const fs = wx.getFileSystemManager();
-
-					// 读取文件内容
-					let fileData;
 					try {
 						fileData = fs.readFileSync(filePath, 'base64');
 					} catch (error) {
+						uni.showToast({
+							title: '读取文件失败',
+							icon: 'none',
+							duration: 2000
+						});
+						return;
+					}
+					// #endif
+
+					// #ifdef APP-PLUS
+					// App 端：使用 chooseFile 选择文件
+					const chooseFileRes = await new Promise((resolve, reject) => {
+						plus.io.chooseFile({
+							multiple: false,
+							filter: 'file',
+							extension: ['xlsx']
+						}, (path) => {
+							resolve(path)
+						}, (err) => {
+							reject(err)
+						})
+					}).catch(() => null)
+
+					if (!chooseFileRes) {
+						uni.showToast({
+							title: '未选择文件',
+							icon: 'none'
+						})
+						return
+					}
+					filePath = chooseFileRes
+
+					// App 端读取文件为 base64
+					fileData = await new Promise((resolve, reject) => {
+						plus.io.resolveLocalFileSystemURL(filePath, entry => {
+							entry.file(file => {
+								const reader = new plus.io.FileReader()
+								reader.onloadend = (e) => {
+									// data:image/...;base64,xxxx
+									const result = e.target.result || ''
+									const base64 = result.split(',')[1] || result
+									resolve(base64)
+								}
+								reader.onerror = (e) => reject(e)
+								reader.readAsDataURL(file)
+							}, e => reject(e))
+						}, e => reject(e))
+					})
+					// #endif
+
+					// #ifdef H5
+					// H5 端：使用 input[type=file]
+					const h5Input = document.createElement('input')
+					h5Input.type = 'file'
+					h5Input.accept = '.xlsx'
+					const h5File = await new Promise((resolve, reject) => {
+						h5Input.onchange = (e) => {
+							const f = e.target.files[0]
+							if (f) resolve(f)
+							else reject(new Error('未选择文件'))
+						}
+						h5Input.click()
+					})
+					const arrayBuffer = await h5File.arrayBuffer()
+					fileData = arrayBuffer
+					// #endif
+
+					if (!fileData) {
 						uni.showToast({
 							title: '读取文件失败',
 							icon: 'none',
@@ -295,8 +331,6 @@
 						header: 1
 					});
 					jsonData.shift()
-
-					console.log(jsonData)
 
 					// 检查 goods_price 列是否包含非数字
 					const hasNonNumericPrice = jsonData.some(row => {
@@ -339,12 +373,9 @@
 						});
 						return;
 					}
-					// console.log(hasNonNumericPrice,hasEmptyName)
-					console.log(jsonData)
 
-					// 调用云对象处理数据
+					// 调用本地导入工具处理数据
 					const res = await goodsExportImport.importGoods(jsonData);
-					console.log('返回', res)
 					if (res.code === 500) {
 						uni.showToast({
 							title: res.message,
@@ -371,10 +402,16 @@
 
 			async handleExport() {
 				try {
+					uni.showLoading({ title: '导出中...' })
 					const res = await goodsExportImport.exportGoods();
+					uni.hideLoading()
 					if (res.code === 200) {
 						this.tmpurl = res.downloadUrl
 						this.$refs.exportPopup.open()
+						// 尝试直接打开文件（App 端），失败则复制路径
+						// #ifdef APP-PLUS
+						this.openExportedFile(res.filePath)
+						// #endif
 						this.coypContent(this.tmpurl)
 					} else if (res.code === -1) {
 						this.gotoLogin()
@@ -386,11 +423,26 @@
 						})
 					}
 				} catch (e) {
+					uni.hideLoading()
 					uni.showToast({
 						title: '导出失败',
 						icon: 'none'
 					})
 				}
+			},
+
+			// App 端打开导出的 Excel 文件
+			openExportedFile(filePath) {
+				// #ifdef APP-PLUS
+				if (!filePath) return
+				try {
+					plus.runtime.openFile(filePath, {}, (err) => {
+						console.log('打开文件失败:', err)
+					})
+				} catch (e) {
+					console.log('打开文件异常:', e)
+				}
+				// #endif
 			},
 
 			coypContent() {
@@ -416,12 +468,7 @@
 			},
 
 			async showFeedback() {
-				const res = await goodsExportImport.checkLogin()
-				console.log(res.code)
-				if (res.code === -1) {
-					this.gotoLogin()
-					return
-				}
+				// 本地版：直接打开反馈弹窗
 				this.$refs.feedbackPopup.open()
 			},
 			closeFeedbackPopup() {
@@ -452,14 +499,13 @@
 				}
 
 				try {
-					const res = await db.collection('opendb-feedback').add({
+					// 本地版：保存反馈到本地存储
+					await addFeedback({
 						user_id: this.userInfo._id,
 						content: this.feedbackContent,
 						mobile: this.mobile,
 						create_date: Date.now()
 					})
-
-					console.log(res)
 
 					this.closeFeedbackPopup()
 					uni.showToast({

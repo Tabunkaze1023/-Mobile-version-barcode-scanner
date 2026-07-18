@@ -38,9 +38,7 @@
 </template>
 
 <script>
-
-
-	const goodsInfoObj = uniCloud.importObject('goodsInfoObj')
+	import { goodsInfoObj } from '@/utils/localdb.js'
 
 	export default {
 		data() {
@@ -90,11 +88,6 @@
 							title: '未登录/登录过期',
 							icon:'none'
 						})
-						setTimeout(()=>{
-							uni.navigateTo({
-								url: '/uni_modules/uni-id-pages/pages/login/login-withoutpwd'
-							})
-						},1000)
 						return
 					}
 

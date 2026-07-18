@@ -2,13 +2,10 @@
 	<view class="container">
 		<!-- 扫码区域 -->
 		<view class="camera-section">
-			<camera device-position="back" flash="off" class="camera" mode="scanCode"
-				@scancode="handleScanWithThrottle" />
-			<view class="scan-overlay">
-				<view class="scan-line"></view>
-			</view>
-			<view class="scan-tips">
-				<text class="tips-text">将商品二维码放入框内</text>
+			<view class="scan-placeholder" @click="startScan">
+				<text class="iconfont icon-scan scan-icon"></text>
+				<text class="tips-text">点击扫码</text>
+				<text class="tips-text-sub">将商品条码放入框内</text>
 			</view>
 		</view>
 
@@ -64,10 +61,7 @@
 </template>
 
 <script>
-	const goodsInfoObj = uniCloud.importObject('goodsInfoObj')
-	import {
-		store
-	} from '@/uni_modules/uni-id-pages/common/store.js'
+	import { goodsInfoObj } from '@/utils/localdb.js'
 
 	export default {
 		data() {
@@ -85,29 +79,27 @@
 			}
 		},
 		methods: {
-			// 添加限流处理方法
-			handleScanWithThrottle(e) {
+			// 启动扫码（替代原 camera 组件的 scancode 事件）
+			async startScan() {
 				const currentTime = Date.now()
-				if (this.scanning) {
-					return
-				}
-
-				if (currentTime - this.lastScanTime < 2000) {
-					return
-				}
+				if (this.scanning) return
+				if (currentTime - this.lastScanTime < 1000) return
 				this.lastScanTime = currentTime
 
-				// 调用原来的扫码处理方法
-				this.handleScan(e)
-
-
+				try {
+					const res = await uni.scanCode({
+						scanType: ['barCode', 'qrCode']
+					})
+					this.handleScan(res.result)
+				} catch (e) {
+					// 用户取消扫码，不做提示
+				}
 			},
 
-			async handleScan(e) {
+			async handleScan(code) {
 				if (this.scanning) return
 				this.scanning = true
 				try {
-					const code = e.detail.result
 					console.log('handleScan', code)
 					// 检查是否已存在
 					const existingItem = this.goodsList.find(item => item.goods_sn === code)
@@ -136,11 +128,10 @@
 						}, 500)
 
 					} else if (res.code === -1) {
-						setTimeout(() => {
-							uni.navigateTo({
-								url: '/uni_modules/uni-id-pages/pages/login/login-withoutpwd'
-							})
-						}, 1000)
+						uni.showToast({
+							title: '未登录/登录过期',
+							icon: 'none'
+						})
 					} else {
 						uni.showToast({
 							title: '商品不存在',
@@ -203,30 +194,20 @@
 		background: #000;
 	}
 
-	.camera {
+	.scan-placeholder {
 		width: 100%;
 		height: 100%;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		background: linear-gradient(135deg, #1a1a1a 0%, #2c3e50 100%);
 	}
 
-	.scan-overlay {
-		position: absolute;
-		top: 50%;
-		left: 50%;
-		transform: translate(-50%, -50%);
-		width: 100%;
-		height: 400rpx;
-		border: 2rpx solid rgba(255, 255, 255, 0.6);
-		border-radius: 20rpx;
-	}
-
-	.scan-line {
-		position: absolute;
-		top: 0;
-		left: 0;
-		width: 100%;
-		height: 4rpx;
-		background: #007AFF;
-		animation: scan 2s linear infinite;
+	.scan-icon {
+		font-size: 96rpx;
+		color: #007AFF;
+		margin-bottom: 20rpx;
 	}
 
 	.scan-tips {
@@ -239,8 +220,14 @@
 
 	.tips-text {
 		color: #fff;
-		font-size: 28rpx;
+		font-size: 36rpx;
 		text-shadow: 0 2rpx 4rpx rgba(0, 0, 0, 0.3);
+		margin-bottom: 10rpx;
+	}
+
+	.tips-text-sub {
+		color: rgba(255, 255, 255, 0.6);
+		font-size: 24rpx;
 	}
 
 	.goods-section {
@@ -421,20 +408,6 @@
 		font-size: 40rpx;
 		color: #ff3b30;
 		font-weight: 600;
-	}
-
-	@keyframes scan {
-		0% {
-			top: 0;
-		}
-
-		50% {
-			top: 100%;
-		}
-
-		100% {
-			top: 0;
-		}
 	}
 
 	@keyframes slideIn {

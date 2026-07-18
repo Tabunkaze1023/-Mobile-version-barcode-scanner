@@ -50,7 +50,7 @@
 </template>
 
 <script>
-	const goodsInfoObj = uniCloud.importObject('goodsInfoObj')
+	import { goodsInfoObj } from '@/utils/localdb.js'
 
 	export default {
 		data() {
@@ -86,9 +86,7 @@
 			},
 
 			gotoLogin() {
-				uni.navigateTo({
-					url: '/uni_modules/uni-id-pages/pages/login/login-withoutpwd'
-				})
+				// 本地版无需登录，预留接口
 			},
 
 			goToSearch() {
