@@ -68,11 +68,9 @@
 
 		<uni-popup ref="exportPopup" type="center">
 			<view class="popup-content">
-				<view class="popup-title">复制成功√</view>
-				<view class="export-content">您已复制下载连接，请粘贴到【浏览器】中下载。当前连接10分钟后过期</view>
-				<input class="tmpurl-input" v-model="tmpurl" />
+				<view class="popup-title">导出成功√</view>
+				<view class="export-content">{{exportTip}}</view>
 				<view class="popup-buttons">
-					<button class="confirm-btn" @click="coypContent">复制</button>
 					<button class="confirm-btn" @click="closeexportPopup">好的</button>
 				</view>
 			</view>
@@ -81,8 +79,8 @@
 </template>
 
 <script>
-	const db = uniCloud.database()
-	const goodsExportImport = uniCloud.importObject('goodsExportImport')
+	import { goodsExportImport, updateLocalUser } from '@/utils/localDB.js'
+	import { imageToBase64, chooseAndReadExcelFile, saveExcelFile } from '@/utils/fileHelper.js'
 	import * as XLSX from 'xlsx';
 
 	export default {
@@ -92,10 +90,14 @@
 				newNickname: '',
 				feedbackContent: '',
 				mobile: '',
-				tmpurl: ''
+				exportTip: ''
 			}
 		},
 		onLoad() {
+			this.getUserInfo()
+		},
+		onShow() {
+			// 每次进入页面刷新用户信息（头像/昵称可能在其他地方被修改）
 			this.getUserInfo()
 		},
 		methods: {
@@ -114,19 +116,6 @@
 				}
 			},
 
-			gotoLogin() {
-				uni.showToast({
-					title: '未登录/登录过期',
-					icon: 'none'
-				})
-
-				setTimeout(() => {
-					uni.navigateTo({
-						url: '../../uni_modules/uni-id-pages/pages/login/login-withoutpwd'
-					})
-				}, 1000)
-			},
-
 			async getUserInfo() {
 				try {
 					let userInfo = uni.getStorageSync('uni-id-pages-userInfo')
@@ -139,15 +128,12 @@
 				}
 			},
 
-
 			showNicknameInput() {
-				console.log(this.userInfo.nickname)
-				if (typeof this.userInfo.nickname === 'undefined') {
-					console.log(this.userInfo.nickname)
-					this.gotoLogin()
-					return
+				if (!this.userInfo || !this.userInfo.nickname) {
+					this.newNickname = '本地用户'
+				} else {
+					this.newNickname = this.userInfo.nickname
 				}
-				this.newNickname = this.userInfo.nickname || '未知'
 				this.$refs.nicknamePopup.open()
 			},
 
@@ -157,49 +143,22 @@
 
 
 			changeAvatar() {
-				if (typeof this.userInfo.avatar_file === 'undefined') {
-					this.gotoLogin()
-					return
-				}
 				uni.chooseImage({
 					count: 1,
 					sizeType: ['compressed'],
 					sourceType: ['album', 'camera'],
 					success: async (res) => {
 						const tempFilePath = res.tempFilePaths[0]
-
-						// 显示上传中提示
 						uni.showLoading({
 							title: '上传中...'
 						})
-						console.log(tempFilePath)
 						try {
-							// 上传图片到云存储
-							const uploadRes = await uniCloud.uploadFile({
-								filePath: tempFilePath,
-								cloudPath: `avatar/${Date.now()}_${Math.random().toString(36).substring(2, 8)}.jpg`
-							})
-							const tempFileURL = await uniCloud.getTempFileURL({
-								fileList: [uploadRes.fileID]
-							})
+							// 本地模式：转 base64 后保存到本地用户信息
+							const avatarUrl = await imageToBase64(tempFilePath)
 
-							let avatarUrl = tempFileURL.fileList[0].tempFileURL
-
-							const questionMarkIndex = avatarUrl.indexOf('?');
-							if (questionMarkIndex !== -1) {
-								avatarUrl = avatarUrl.substring(0, questionMarkIndex);
-							}
-
-							// 更新用户信息
-							await db.collection('uni-id-users').doc(this.userInfo._id).update({
-								avatar_file: avatarUrl
-							})
-
-							// 更新本地存储
-							this.userInfo.avatar_file = avatarUrl
-
-
-							uni.setStorageSync('uni-id-pages-userInfo', JSON.stringify(this.userInfo))
+							this.userInfo = updateLocalUser({ avatar_file: avatarUrl })
+							// 触发视图更新
+							this.userInfo = Object.assign({}, this.userInfo)
 
 							uni.hideLoading()
 							uni.showToast({
@@ -235,14 +194,8 @@
 				}
 
 				try {
-
-					console.log(this.userInfo._id)
-					await db.collection('uni-id-users').where('_id==$env.uid').update({
-						nickname: this.newNickname
-					})
-
-					this.userInfo.nickname = this.newNickname
-					uni.setStorageSync('uni-id-pages-userInfo', JSON.stringify(this.userInfo))
+					this.userInfo = updateLocalUser({ nickname: this.newNickname })
+					this.userInfo = Object.assign({}, this.userInfo)
 
 					this.closeNicknamePopup()
 					uni.showToast({
@@ -259,33 +212,12 @@
 
 			async handleImport() {
 				try {
-					// 选择文件
-					const chooseRes = await uni.chooseMessageFile({
-						count: 1,
-						type: 'file',
-						extension: ['xlsx', '.xlsx']
-					});
-
-					const filePath = chooseRes.tempFiles[0].path
-
-					// 创建文件系统管理器
-					const fs = wx.getFileSystemManager();
-
-					// 读取文件内容
-					let fileData;
-					try {
-						fileData = fs.readFileSync(filePath, 'base64');
-					} catch (error) {
-						uni.showToast({
-							title: '读取文件失败',
-							icon: 'none',
-							duration: 2000
-						});
-						return;
-					}
+					uni.showLoading({ title: '处理中...' })
+					// 跨平台选择并读取 Excel 文件
+					const { base64 } = await chooseAndReadExcelFile()
 
 					// 使用 xlsx 解析 Excel 文件
-					const workbook = XLSX.read(fileData, {
+					const workbook = XLSX.read(base64, {
 						type: 'base64'
 					});
 					const worksheet = workbook.Sheets[workbook.SheetNames[0]];
@@ -294,9 +226,19 @@
 					const jsonData = XLSX.utils.sheet_to_json(worksheet, {
 						header: 1
 					});
-					jsonData.shift()
+					// 移除表头行
+					if (jsonData.length > 0) jsonData.shift()
 
 					console.log(jsonData)
+
+					if (jsonData.length === 0) {
+						uni.hideLoading()
+						uni.showToast({
+							title: '文件中没有数据',
+							icon: 'none'
+						});
+						return;
+					}
 
 					// 检查 goods_price 列是否包含非数字
 					const hasNonNumericPrice = jsonData.some(row => {
@@ -307,7 +249,7 @@
 					// 检查名字是否有空
 					const hasEmptyName = jsonData.some(row => {
 						const name = row[1];
-						return !name || name.trim() === '';
+						return !name || String(name).trim() === '';
 					});
 
 					const hasNum = jsonData.some(row => {
@@ -318,6 +260,7 @@
 
 
 					if (hasNonNumericPrice) {
+						uni.hideLoading()
 						uni.showToast({
 							title: '价格列包含非数字或者负数,请修改后重新上传',
 							icon: 'none',
@@ -325,6 +268,7 @@
 						});
 						return;
 					} else if (hasEmptyName) {
+						uni.hideLoading()
 						uni.showToast({
 							title: '商品名称不能为空',
 							icon: 'none',
@@ -332,6 +276,7 @@
 						});
 						return;
 					} else if (hasNum) {
+						uni.hideLoading()
 						uni.showToast({
 							title: '数量列包含非数字或者负数,请修改后重新上传',
 							icon: 'none',
@@ -339,31 +284,23 @@
 						});
 						return;
 					}
-					// console.log(hasNonNumericPrice,hasEmptyName)
-					console.log(jsonData)
 
-					// 调用云对象处理数据
+					// 调用本地数据层处理数据
 					const res = await goodsExportImport.importGoods(jsonData);
-					console.log('返回', res)
-					if (res.code === 500) {
-						uni.showToast({
-							title: res.message,
-							icon: 'none',
-							duration: 2000
-						})
-					} else if (res.code === -1) {
-						this.gotoLogin()
-						return
-					} else {
-						uni.showToast({
-							title: res.message,
-							icon: 'none',
-							duration: 2000
-						})
-					}
-
+					uni.hideLoading()
+					uni.showToast({
+						title: res.message,
+						icon: 'none',
+						duration: 2000
+					})
 				} catch (error) {
+					uni.hideLoading()
 					console.log(error)
+					uni.showToast({
+						title: error.message || '导入失败',
+						icon: 'none',
+						duration: 2000
+					})
 				}
 			},
 
@@ -371,44 +308,54 @@
 
 			async handleExport() {
 				try {
+					uni.showLoading({ title: '导出中...' })
 					const res = await goodsExportImport.exportGoods();
 					if (res.code === 200) {
-						this.tmpurl = res.downloadUrl
+						const list = res.data || []
+						if (list.length === 0) {
+							uni.hideLoading()
+							uni.showToast({
+								title: '没有可导出的商品',
+								icon: 'none'
+							})
+							return
+						}
+						// 构造 Excel 数据（含表头）
+						const excelData = [['商品条形码', '商品名称', '商品价格', '商品数量', '商品备注', '修改时间']]
+						list.forEach(goods => {
+							const date = new Date(goods.last_modify_date || Date.now())
+							const year = date.getFullYear()
+							const month = String(date.getMonth() + 1).padStart(2, '0')
+							const day = String(date.getDate()).padStart(2, '0')
+							const formatTime = `${year}-${month}-${day}`
+							excelData.push([
+								goods.goods_sn || '',
+								goods.goods_name || '',
+								goods.goods_price || 0,
+								goods.goods_num || '',
+								goods.goods_notes || '',
+								formatTime
+							])
+						})
+						await saveExcelFile(excelData, 'goods_export')
+						uni.hideLoading()
+						this.exportTip = '已保存到应用文档目录并尝试打开，如未自动打开请到文件管理器查看。'
 						this.$refs.exportPopup.open()
-						this.coypContent(this.tmpurl)
-					} else if (res.code === -1) {
-						this.gotoLogin()
-						return
 					} else {
+						uni.hideLoading()
 						uni.showToast({
 							title: '导出失败',
 							icon: 'none'
 						})
 					}
 				} catch (e) {
+					uni.hideLoading()
+					console.error(e)
 					uni.showToast({
-						title: '导出失败',
+						title: e.message || '导出失败',
 						icon: 'none'
 					})
 				}
-			},
-
-			coypContent() {
-				uni.setClipboardData({
-					data: this.tmpurl,
-					success: () => {
-						uni.showToast({
-							title: '复制成功',
-							icon: 'success'
-						})
-					},
-					fail: () => {
-						uni.showToast({
-							title: '复制失败',
-							icon: 'none'
-						})
-					}
-				})
 			},
 
 			closeexportPopup() {
@@ -416,12 +363,6 @@
 			},
 
 			async showFeedback() {
-				const res = await goodsExportImport.checkLogin()
-				console.log(res.code)
-				if (res.code === -1) {
-					this.gotoLogin()
-					return
-				}
 				this.$refs.feedbackPopup.open()
 			},
 			closeFeedbackPopup() {
@@ -452,15 +393,8 @@
 				}
 
 				try {
-					const res = await db.collection('opendb-feedback').add({
-						user_id: this.userInfo._id,
-						content: this.feedbackContent,
-						mobile: this.mobile,
-						create_date: Date.now()
-					})
-
+					const res = await goodsExportImport.addFeedback(this.feedbackContent, this.mobile)
 					console.log(res)
-
 					this.closeFeedbackPopup()
 					uni.showToast({
 						title: '反馈提交成功',

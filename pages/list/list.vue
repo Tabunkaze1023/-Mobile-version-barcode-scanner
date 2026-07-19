@@ -20,9 +20,7 @@
 		</view>
 		<view class="nothing" v-else-if="goodsList.length === 0 && !isLoading">
 			<text class="font">--您还未添加商品--</text>
-			<image class="empty-icon"
-				src="https://env-00jxt6l7w3we.normal.cloudstatic.cn/showPic/%E5%B1%8F%E5%B9%95%E6%88%AA%E5%9B%BE%202025-03-23%20135635.png">
-			</image>
+			<image class="empty-icon" src="/static/empty-cart.png"></image>
 		</view>
 
 		<!-- 商品详情弹窗 -->
@@ -31,7 +29,7 @@
 </template>
 
 <script>
-	const goodsCloudObj = uniCloud.importObject('goodsInfoObj');
+	import { goodsInfoObj as goodsCloudObj } from '@/utils/localDB.js';
 	export default {
 		data() {
 			return {
@@ -65,33 +63,28 @@
 					return;
 				}
 				this.isLoading = true;
-				const result = await goodsCloudObj.getGoodsList({
-					page: this.page,
-					pageSize: this.pageSize
-				});
-
-				if (result.code === 0) {
-					if (result.data.length < this.pageSize) {
-						this.isNoMore = true;
-					}
-					this.goodsList = [...this.goodsList, ...result.data];
-					this.page++;
-				} else if (result.code === -1) {
-					uni.showToast({
-						title: '未登录/登录过期',
-						icon: 'none'
+				try {
+					const result = await goodsCloudObj.getGoodsList({
+						page: this.page,
+						pageSize: this.pageSize
 					});
-					this.isLoading = false;
-					uni.stopPullDownRefresh();
-					setTimeout(() => {
-						uni.navigateTo({
-							url: '/uni_modules/uni-id-pages/pages/login/login-withoutpwd'
-						})
-					}, 1000)
-					return
-				} else {
+
+					if (result.code === 0) {
+						if (result.data.length < this.pageSize) {
+							this.isNoMore = true;
+						}
+						this.goodsList = [...this.goodsList, ...result.data];
+						this.page++;
+					} else {
+						uni.showToast({
+							title: result.msg || '获取失败',
+							icon: 'none'
+						});
+					}
+				} catch (e) {
+					console.error('获取商品列表失败', e);
 					uni.showToast({
-						title: result.msg,
+						title: '获取商品列表失败',
 						icon: 'none'
 					});
 				}

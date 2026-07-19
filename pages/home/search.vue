@@ -38,9 +38,7 @@
 </template>
 
 <script>
-
-
-	const goodsInfoObj = uniCloud.importObject('goodsInfoObj')
+	import { goodsInfoObj } from '@/utils/localDB.js'
 
 	export default {
 		data() {
@@ -85,26 +83,14 @@
 						page: this.page,
 						pageSize: this.pageSize
 					})
-					if(res.code===-1){
-						uni.showToast({
-							title: '未登录/登录过期',
-							icon:'none'
-						})
-						setTimeout(()=>{
-							uni.navigateTo({
-								url: '/uni_modules/uni-id-pages/pages/login/login-withoutpwd'
-							})
-						},1000)
-						return
-					}
 
 					if (this.page === 1) {
-						this.goodsList = res.data
+						this.goodsList = res.data || []
 					} else {
-						this.goodsList = [...this.goodsList, ...res.data]
+						this.goodsList = [...this.goodsList, ...(res.data || [])]
 					}
 
-					this.hasMore = res.data.length === this.pageSize
+					this.hasMore = (res.data || []).length === this.pageSize
 				} catch (e) {
 					uni.showToast({
 						title: '搜索失败',

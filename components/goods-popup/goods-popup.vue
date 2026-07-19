@@ -53,7 +53,7 @@
 </template>
 
 <script>
-	const goodsInfoObj = uniCloud.importObject('goodsInfoObj')
+	import { goodsInfoObj } from '@/utils/localDB.js'
 
 	export default {
 		name: 'goods-popup',
@@ -82,12 +82,6 @@
 			}
 		},
 		methods: {
-			gotoLogin() {
-				uni.navigateTo({
-					url: '/uni_modules/uni-id-pages/pages/login/login-withoutpwd'
-				})
-			},
-
 			cancel() {
 				this.isEditing = false
 				this.$emit('update:show', false)
@@ -108,7 +102,7 @@
 						});
 						return
 					}
-					
+
 					this.localGoods.goods_price = parseFloat(this.localGoods.goods_price)
 					if (isNaN(this.localGoods.goods_price) || this.localGoods.goods_price < 0) {
 						uni.showToast({
@@ -117,23 +111,13 @@
 						});
 						return
 					}
-					
+
 					if(this.localGoods.goods_num){
 						this.localGoods.goods_num = parseFloat(this.localGoods.goods_num)
 					}
 
 					const res = await goodsInfoObj.updateGoods(this.localGoods)
 					console.log(res)
-					if (res.code === -1) {
-						uni.showToast({
-							title: '未登录/登录过期',
-							icon: 'none'
-						})
-						setTimeout(() => {
-							this.gotoLogin()
-						}, 1000)
-						return
-					}
 					this.isEditing = false
 					this.$emit('refresh')
 
@@ -155,16 +139,6 @@
 								const rescode = await goodsInfoObj.removeGoods({
 									_id: this.goods._id
 								})
-								if (rescode.code === -1) {
-									uni.showToast({
-										title: '未登录/登录过期',
-										icon: 'none'
-									})
-									setTimeout(() => {
-										this.gotoLogin()
-									}, 1000)
-									return
-								}
 								uni.showToast({
 									title: '删除成功',
 									icon: 'success'

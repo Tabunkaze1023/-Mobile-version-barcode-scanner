@@ -64,10 +64,7 @@
 </template>
 
 <script>
-	const goodsInfoObj = uniCloud.importObject('goodsInfoObj')
-	import {
-		store
-	} from '@/uni_modules/uni-id-pages/common/store.js'
+	import { goodsInfoObj } from '@/utils/localDB.js'
 
 	export default {
 		data() {
@@ -135,12 +132,6 @@
 							this.goodsList[0].isNew = false
 						}, 500)
 
-					} else if (res.code === -1) {
-						setTimeout(() => {
-							uni.navigateTo({
-								url: '/uni_modules/uni-id-pages/pages/login/login-withoutpwd'
-							})
-						}, 1000)
 					} else {
 						uni.showToast({
 							title: '商品不存在',

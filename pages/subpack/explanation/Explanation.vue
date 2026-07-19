@@ -9,7 +9,7 @@
 			<text class="h2">一、文档概述：</text>
 			<br />
 			<text class="p">该文档名为 ImportModel.xlsx，作为导入商品信息模板。</text>
-			<button class="btn" @tap="copyText">点击获取下载连接</button>
+			<button class="btn" @tap="downloadTemplate">点击下载模板文件</button>
 		</view>
 		<!-- 二、工作表结构 -->
 		<view class="section">
@@ -21,9 +21,31 @@
 		</view>
 
 		<view class="section">
-			<text class="h2">三、导入例子如下图：</text>
-			<!-- 插入图片 -->
-			<image class="img" :src="imageUrl" mode="widthFix"></image>
+			<text class="h2">三、导入示例：</text>
+			<!-- 表格预览（替代原云存储图片） -->
+			<view class="preview-table">
+				<view class="preview-row preview-header">
+					<text class="preview-cell">商品条形码</text>
+					<text class="preview-cell">商品名称</text>
+					<text class="preview-cell">商品价格</text>
+					<text class="preview-cell">商品数量</text>
+					<text class="preview-cell">商品备注</text>
+				</view>
+				<view class="preview-row">
+					<text class="preview-cell">6901234567890</text>
+					<text class="preview-cell">示例商品A</text>
+					<text class="preview-cell">9.9</text>
+					<text class="preview-cell">100</text>
+					<text class="preview-cell">热销</text>
+				</view>
+				<view class="preview-row">
+					<text class="preview-cell"></text>
+					<text class="preview-cell">示例商品B</text>
+					<text class="preview-cell">19.9</text>
+					<text class="preview-cell">50</text>
+					<text class="preview-cell"></text>
+				</view>
+			</view>
 			<view class="table">
 				<view class="table-header">
 					<view class="table-cell">列名</view>
@@ -43,10 +65,11 @@
 </template>
 
 <script>
+	import { saveExcelFile } from '@/utils/fileHelper.js'
+
 	export default {
 		data() {
 			return {
-				imageUrl: 'https://env-00jxt6l7w3we.normal.cloudstatic.cn/showPic/%E5%B1%8F%E5%B9%95%E6%88%AA%E5%9B%BE%202025-03-21%20203123.png',
 				tableBody: [{
 						name: '商品条形码 (选填)',
 						desc: '用于唯一标识商品的条形码信息。用于商品的识别操作。',
@@ -75,26 +98,31 @@
 				]
 			};
 		},
-	
-		methods:{
-			copyText() {
-			      uni.setClipboardData({
-			        data: 'https://env-00jxt6l7w3we.normal.cloudstatic.cn/model/ImportModel2.xlsx',
-			        success() {
-			          uni.showToast({
-			            title: '复制成功',
-			            icon: 'none'
-			          });
-			        },
-			        fail(err) {
-			          uni.showToast({
-			            title: '复制失败',
-			            icon: 'none'
-			          });
-			          console.error('复制失败', err);
-			        }
-			      });
-			    }
+
+		methods: {
+			async downloadTemplate() {
+				try {
+					uni.showLoading({ title: '生成模板...' })
+					// 本地生成模板文件（含表头与一行示例）
+					const templateData = [
+						['商品条形码', '商品名称', '商品价格', '商品数量', '商品备注'],
+						['6901234567890', '示例商品A', 9.9, 100, '热销']
+					]
+					await saveExcelFile(templateData, 'ImportModel')
+					uni.hideLoading()
+					uni.showToast({
+						title: '模板已生成',
+						icon: 'none'
+					})
+				} catch (e) {
+					uni.hideLoading()
+					console.error('生成模板失败', e)
+					uni.showToast({
+						title: e.message || '生成模板失败',
+						icon: 'none'
+					})
+				}
+			}
 		}
 	};
 </script>
@@ -138,6 +166,42 @@
 		width: 100%;
 		margin-top: 20rpx;
 		margin-bottom: 40rpx;
+	}
+
+	.preview-table {
+		width: 100%;
+		margin-top: 20rpx;
+		margin-bottom: 40rpx;
+		border: 1rpx solid #ccc;
+		border-radius: 8rpx;
+		overflow: hidden;
+	}
+
+	.preview-row {
+		display: flex;
+		border-bottom: 1rpx solid #eee;
+	}
+
+	.preview-row:last-child {
+		border-bottom: none;
+	}
+
+	.preview-header {
+		background: #f5f5f5;
+		font-weight: bold;
+	}
+
+	.preview-cell {
+		flex: 1;
+		padding: 16rpx 8rpx;
+		font-size: 24rpx;
+		color: #333;
+		text-align: center;
+		border-right: 1rpx solid #eee;
+	}
+
+	.preview-cell:last-child {
+		border-right: none;
 	}
 
 	.table {
