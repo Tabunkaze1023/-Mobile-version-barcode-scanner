@@ -9,7 +9,7 @@
 			<text class="h2">一、文档概述：</text>
 			<br />
 			<text class="p">该文档名为 ImportModel.xlsx，作为导入商品信息模板。</text>
-			<button class="btn" @tap="copyText">点击获取下载连接</button>
+			<button class="btn" @tap="copyText">点击复制模板内容</button>
 		</view>
 		<!-- 二、工作表结构 -->
 		<view class="section">
@@ -21,9 +21,7 @@
 		</view>
 
 		<view class="section">
-			<text class="h2">三、导入例子如下图：</text>
-			<!-- 插入图片 -->
-			<image class="img" :src="imageUrl" mode="widthFix"></image>
+			<text class="h2">三、导入列说明：</text>
 			<view class="table">
 				<view class="table-header">
 					<view class="table-cell">列名</view>
@@ -46,7 +44,7 @@
 	export default {
 		data() {
 			return {
-				imageUrl: 'https://env-00jxt6l7w3we.normal.cloudstatic.cn/showPic/%E5%B1%8F%E5%B9%95%E6%88%AA%E5%9B%BE%202025-03-21%20203123.png',
+				imageUrl: '',
 				tableBody: [{
 						name: '商品条形码 (选填)',
 						desc: '用于唯一标识商品的条形码信息。用于商品的识别操作。',
@@ -75,26 +73,30 @@
 				]
 			};
 		},
-	
-		methods:{
+
+		methods: {
 			copyText() {
-			      uni.setClipboardData({
-			        data: 'https://env-00jxt6l7w3we.normal.cloudstatic.cn/model/ImportModel2.xlsx',
-			        success() {
-			          uni.showToast({
-			            title: '复制成功',
-			            icon: 'none'
-			          });
-			        },
-			        fail(err) {
-			          uni.showToast({
-			            title: '复制失败',
-			            icon: 'none'
-			          });
-			          console.error('复制失败', err);
-			        }
-			      });
-			    }
+				// 模板内容说明 (本地版)
+				const templateContent = '商品条形码\t商品名称\t商品价格\t商品数量\t商品备注\n' +
+					'(示例)6901234567890\t测试商品\t10.00\t100\t无';
+				uni.setClipboardData({
+					data: templateContent,
+					success() {
+						uni.showToast({
+							title: '模板内容已复制，可在Excel中粘贴',
+							icon: 'none',
+							duration: 2500
+						});
+					},
+					fail(err) {
+						uni.showToast({
+							title: '复制失败',
+							icon: 'none'
+						});
+						console.error('复制失败', err);
+					}
+				});
+			}
 		}
 	};
 </script>

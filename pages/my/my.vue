@@ -8,7 +8,7 @@
 			</view>
 			<view class="user-info">
 				<view class="nickname-wrapper" @click="showNicknameInput">
-					<text class="nickname">{{ userInfo.nickname || '未登录' }}</text>
+					<text class="nickname">{{ userInfo.nickname || '本地用户' }}</text>
 					<text class="iconfont icon-edit"></text>
 				</view>
 			</view>
@@ -58,7 +58,8 @@
 			<view class="popup-content">
 				<view class="popup-title">意见反馈</view>
 				<textarea class="mobile-input" v-model="mobile" placeholder="请输入您的电话，方便与您联系" />
-				<textarea class="feedback-input" v-model="feedbackContent" placeholder="请输入您的意见或建议" maxlength="500" />
+				<textarea class="feedback-input" v-model="feedbackContent" placeholder="请输入您的意见或建议"
+					maxlength="500" />
 				<view class="popup-buttons">
 					<button class="cancel-btn" @click="closeFeedbackPopup">取消</button>
 					<button class="confirm-btn" @click="submitFeedback">提交</button>
@@ -68,11 +69,9 @@
 
 		<uni-popup ref="exportPopup" type="center">
 			<view class="popup-content">
-				<view class="popup-title">复制成功√</view>
-				<view class="export-content">您已复制下载连接，请粘贴到【浏览器】中下载。当前连接10分钟后过期</view>
-				<input class="tmpurl-input" v-model="tmpurl" />
+				<view class="popup-title">导出结果</view>
+				<view class="export-content">Excel 文件已生成并打开，您可以通过分享菜单保存或发送</view>
 				<view class="popup-buttons">
-					<button class="confirm-btn" @click="coypContent">复制</button>
 					<button class="confirm-btn" @click="closeexportPopup">好的</button>
 				</view>
 			</view>
@@ -81,9 +80,20 @@
 </template>
 
 <script>
-	const db = uniCloud.database()
-	const goodsExportImport = uniCloud.importObject('goodsExportImport')
-	import * as XLSX from 'xlsx';
+	import {
+		getUserInfo,
+		setUserInfo,
+		addFeedback,
+		checkLogin,
+		importGoods,
+		exportGoods
+	} from '@/utils/localdb.js'
+	import {
+		chooseExcelFile,
+		readExcelFile,
+		validateExcelData,
+		exportGoodsToExcel
+	} from '@/utils/excel.js'
 
 	export default {
 		data() {
@@ -91,11 +101,13 @@
 				userInfo: {},
 				newNickname: '',
 				feedbackContent: '',
-				mobile: '',
-				tmpurl: ''
+				mobile: ''
 			}
 		},
 		onLoad() {
+			this.getUserInfo()
+		},
+		onShow() {
 			this.getUserInfo()
 		},
 		methods: {
@@ -114,40 +126,28 @@
 				}
 			},
 
-			gotoLogin() {
-				uni.showToast({
-					title: '未登录/登录过期',
-					icon: 'none'
-				})
-
-				setTimeout(() => {
-					uni.navigateTo({
-						url: '../../uni_modules/uni-id-pages/pages/login/login-withoutpwd'
-					})
-				}, 1000)
-			},
-
-			async getUserInfo() {
+			getUserInfo() {
 				try {
 					let userInfo = uni.getStorageSync('uni-id-pages-userInfo')
-					if (this.isJSON(userInfo)) {
-						userInfo = JSON.parse(userInfo)
+					if (typeof userInfo === 'string') {
+						if (this.isJSON(userInfo)) {
+							userInfo = JSON.parse(userInfo)
+						} else {
+							userInfo = null
+						}
+					}
+					if (!userInfo || !userInfo._id) {
+						userInfo = getUserInfo()
 					}
 					this.userInfo = userInfo || {}
 				} catch (error) {
 					console.error('获取用户信息时发生错误:', error);
+					this.userInfo = getUserInfo()
 				}
 			},
 
-
 			showNicknameInput() {
-				console.log(this.userInfo.nickname)
-				if (typeof this.userInfo.nickname === 'undefined') {
-					console.log(this.userInfo.nickname)
-					this.gotoLogin()
-					return
-				}
-				this.newNickname = this.userInfo.nickname || '未知'
+				this.newNickname = this.userInfo.nickname || '本地用户'
 				this.$refs.nicknamePopup.open()
 			},
 
@@ -155,65 +155,51 @@
 				this.$refs.nicknamePopup.close()
 			},
 
-
 			changeAvatar() {
-				if (typeof this.userInfo.avatar_file === 'undefined') {
-					this.gotoLogin()
-					return
-				}
 				uni.chooseImage({
 					count: 1,
 					sizeType: ['compressed'],
 					sourceType: ['album', 'camera'],
-					success: async (res) => {
+					success: (res) => {
 						const tempFilePath = res.tempFilePaths[0]
+						uni.showLoading({ title: '保存中...' })
 
-						// 显示上传中提示
-						uni.showLoading({
-							title: '上传中...'
-						})
-						console.log(tempFilePath)
-						try {
-							// 上传图片到云存储
-							const uploadRes = await uniCloud.uploadFile({
-								filePath: tempFilePath,
-								cloudPath: `avatar/${Date.now()}_${Math.random().toString(36).substring(2, 8)}.jpg`
-							})
-							const tempFileURL = await uniCloud.getTempFileURL({
-								fileList: [uploadRes.fileID]
-							})
-
-							let avatarUrl = tempFileURL.fileList[0].tempFileURL
-
-							const questionMarkIndex = avatarUrl.indexOf('?');
-							if (questionMarkIndex !== -1) {
-								avatarUrl = avatarUrl.substring(0, questionMarkIndex);
+						// 保存为永久文件，避免临时文件被清理
+						// #ifdef APP-PLUS
+						uni.saveFile({
+							tempFilePath: tempFilePath,
+							success: (saveRes) => {
+								const savedPath = saveRes.savedFilePath
+								const result = setUserInfo({ avatar_file: savedPath })
+								this.userInfo = result.data
+								uni.hideLoading()
+								uni.showToast({
+									title: '头像更新成功',
+									icon: 'success'
+								})
+							},
+							fail: () => {
+								// 保存失败时退回使用临时路径
+								const result = setUserInfo({ avatar_file: tempFilePath })
+								this.userInfo = result.data
+								uni.hideLoading()
+								uni.showToast({
+									title: '头像更新成功',
+									icon: 'success'
+								})
 							}
+						})
+						// #endif
 
-							// 更新用户信息
-							await db.collection('uni-id-users').doc(this.userInfo._id).update({
-								avatar_file: avatarUrl
-							})
-
-							// 更新本地存储
-							this.userInfo.avatar_file = avatarUrl
-
-
-							uni.setStorageSync('uni-id-pages-userInfo', JSON.stringify(this.userInfo))
-
-							uni.hideLoading()
-							uni.showToast({
-								title: '头像更新成功',
-								icon: 'success'
-							})
-						} catch (e) {
-							console.error('头像更新失败:', e)
-							uni.hideLoading()
-							uni.showToast({
-								title: e.message || '上传失败',
-								icon: 'error'
-							})
-						}
+						// #ifndef APP-PLUS
+						const result = setUserInfo({ avatar_file: tempFilePath })
+						this.userInfo = result.data
+						uni.hideLoading()
+						uni.showToast({
+							title: '头像更新成功',
+							icon: 'success'
+						})
+						// #endif
 					},
 					fail: (err) => {
 						console.error('选择图片失败:', err)
@@ -225,7 +211,7 @@
 				})
 			},
 
-			async updateNickname() {
+			updateNickname() {
 				if (!this.newNickname.trim()) {
 					uni.showToast({
 						title: '昵称不能为空',
@@ -235,15 +221,8 @@
 				}
 
 				try {
-
-					console.log(this.userInfo._id)
-					await db.collection('uni-id-users').where('_id==$env.uid').update({
-						nickname: this.newNickname
-					})
-
-					this.userInfo.nickname = this.newNickname
-					uni.setStorageSync('uni-id-pages-userInfo', JSON.stringify(this.userInfo))
-
+					const result = setUserInfo({ nickname: this.newNickname })
+					this.userInfo = result.data
 					this.closeNicknamePopup()
 					uni.showToast({
 						title: '昵称更新成功',
@@ -259,133 +238,59 @@
 
 			async handleImport() {
 				try {
-					// 选择文件
-					const chooseRes = await uni.chooseMessageFile({
-						count: 1,
-						type: 'file',
-						extension: ['xlsx', '.xlsx']
-					});
+					const filePath = await chooseExcelFile()
+					uni.showLoading({ title: '解析中...' })
 
-					const filePath = chooseRes.tempFiles[0].path
+					const jsonData = await readExcelFile(filePath)
+					uni.hideLoading()
 
-					// 创建文件系统管理器
-					const fs = wx.getFileSystemManager();
+					console.log('解析数据:', jsonData)
 
-					// 读取文件内容
-					let fileData;
-					try {
-						fileData = fs.readFileSync(filePath, 'base64');
-					} catch (error) {
+					const validation = validateExcelData(jsonData)
+					if (!validation.valid) {
 						uni.showToast({
-							title: '读取文件失败',
-							icon: 'none',
-							duration: 2000
-						});
-						return;
-					}
-
-					// 使用 xlsx 解析 Excel 文件
-					const workbook = XLSX.read(fileData, {
-						type: 'base64'
-					});
-					const worksheet = workbook.Sheets[workbook.SheetNames[0]];
-
-					// 将工作表转换为 JSON 数据
-					const jsonData = XLSX.utils.sheet_to_json(worksheet, {
-						header: 1
-					});
-					jsonData.shift()
-
-					console.log(jsonData)
-
-					// 检查 goods_price 列是否包含非数字
-					const hasNonNumericPrice = jsonData.some(row => {
-						const price = row[2];
-						return !(typeof price === 'number' && !isNaN(price) && Number(price) >= 0);
-					});
-
-					// 检查名字是否有空
-					const hasEmptyName = jsonData.some(row => {
-						const name = row[1];
-						return !name || name.trim() === '';
-					});
-
-					const hasNum = jsonData.some(row => {
-						const num = row[3]
-						return !(num === '' || num === null || num === undefined || (typeof num ===
-							'number' && !isNaN(num) && Number(num) >= 0))
-					});
-
-
-					if (hasNonNumericPrice) {
-						uni.showToast({
-							title: '价格列包含非数字或者负数,请修改后重新上传',
-							icon: 'none',
-							duration: 2000
-						});
-						return;
-					} else if (hasEmptyName) {
-						uni.showToast({
-							title: '商品名称不能为空',
-							icon: 'none',
-							duration: 2000
-						});
-						return;
-					} else if (hasNum) {
-						uni.showToast({
-							title: '数量列包含非数字或者负数,请修改后重新上传',
-							icon: 'none',
-							duration: 2000
-						});
-						return;
-					}
-					// console.log(hasNonNumericPrice,hasEmptyName)
-					console.log(jsonData)
-
-					// 调用云对象处理数据
-					const res = await goodsExportImport.importGoods(jsonData);
-					console.log('返回', res)
-					if (res.code === 500) {
-						uni.showToast({
-							title: res.message,
+							title: validation.msg,
 							icon: 'none',
 							duration: 2000
 						})
-					} else if (res.code === -1) {
-						this.gotoLogin()
 						return
-					} else {
-						uni.showToast({
-							title: res.message,
-							icon: 'none',
-							duration: 2000
-						})
 					}
 
+					const res = importGoods(jsonData)
+					uni.showToast({
+						title: res.message || (res.code === 200 ? '导入成功' : '导入失败'),
+						icon: 'none',
+						duration: 2000
+					})
 				} catch (error) {
-					console.log(error)
+					uni.hideLoading()
+					console.log('导入失败:', error)
+					uni.showToast({
+						title: '导入失败',
+						icon: 'none',
+						duration: 2000
+					})
 				}
 			},
 
-
-
 			async handleExport() {
+				uni.showLoading({ title: '导出中...' })
 				try {
-					const res = await goodsExportImport.exportGoods();
+					const res = exportGoods()
 					if (res.code === 200) {
-						this.tmpurl = res.downloadUrl
+						await exportGoodsToExcel(res.data)
+						uni.hideLoading()
 						this.$refs.exportPopup.open()
-						this.coypContent(this.tmpurl)
-					} else if (res.code === -1) {
-						this.gotoLogin()
-						return
 					} else {
+						uni.hideLoading()
 						uni.showToast({
 							title: '导出失败',
 							icon: 'none'
 						})
 					}
 				} catch (e) {
+					uni.hideLoading()
+					console.error('导出失败:', e)
 					uni.showToast({
 						title: '导出失败',
 						icon: 'none'
@@ -393,42 +298,18 @@
 				}
 			},
 
-			coypContent() {
-				uni.setClipboardData({
-					data: this.tmpurl,
-					success: () => {
-						uni.showToast({
-							title: '复制成功',
-							icon: 'success'
-						})
-					},
-					fail: () => {
-						uni.showToast({
-							title: '复制失败',
-							icon: 'none'
-						})
-					}
-				})
-			},
-
 			closeexportPopup() {
 				this.$refs.exportPopup.close()
 			},
 
-			async showFeedback() {
-				const res = await goodsExportImport.checkLogin()
-				console.log(res.code)
-				if (res.code === -1) {
-					this.gotoLogin()
-					return
-				}
+			showFeedback() {
 				this.$refs.feedbackPopup.open()
 			},
 			closeFeedbackPopup() {
 				this.$refs.feedbackPopup.close()
 				this.feedbackContent = ''
 			},
-			async submitFeedback() {
+			submitFeedback() {
 				const regex = /^1[3-9]\d{9}$/;
 				if (!this.feedbackContent.trim()) {
 					uni.showToast({
@@ -443,7 +324,6 @@
 					})
 					return
 				} else if (!regex.test(this.mobile)) {
-					console.log(this.mobile);
 					uni.showToast({
 						title: '请输入有效的手机号',
 						icon: 'none'
@@ -452,20 +332,22 @@
 				}
 
 				try {
-					const res = await db.collection('opendb-feedback').add({
-						user_id: this.userInfo._id,
+					const res = addFeedback({
 						content: this.feedbackContent,
-						mobile: this.mobile,
-						create_date: Date.now()
+						mobile: this.mobile
 					})
-
-					console.log(res)
-
-					this.closeFeedbackPopup()
-					uni.showToast({
-						title: '反馈提交成功',
-						icon: 'success'
-					})
+					if (res.code === 0) {
+						this.closeFeedbackPopup()
+						uni.showToast({
+							title: '反馈提交成功',
+							icon: 'success'
+						})
+					} else {
+						uni.showToast({
+							title: '提交失败',
+							icon: 'error'
+						})
+					}
 				} catch (e) {
 					console.log(e)
 					uni.showToast({
@@ -506,24 +388,6 @@
 		height: 120rpx;
 		border-radius: 60rpx;
 		background: #eee;
-	}
-
-	.edit-badge {
-		position: absolute;
-		right: -6rpx;
-		bottom: -6rpx;
-		width: 40rpx;
-		height: 40rpx;
-		background: #007AFF;
-		border-radius: 20rpx;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-	}
-
-	.edit-badge .icon-camera {
-		color: #fff;
-		font-size: 24rpx;
 	}
 
 	.user-info {
@@ -591,6 +455,9 @@
 
 	.export-content {
 		margin-bottom: 25rpx;
+		color: #666;
+		font-size: 28rpx;
+		line-height: 1.5;
 	}
 
 	.popup-title {
@@ -610,16 +477,6 @@
 		margin-bottom: 30rpx;
 	}
 
-	.tmpurl-input {
-		width: 100%;
-		height: 80rpx;
-		background: #f5f5f5;
-		border-radius: 8rpx;
-		padding: 0 20rpx;
-		margin-bottom: 30rpx;
-		box-sizing: border-box;
-	}
-
 	.mobile-input {
 		width: 100%;
 		height: 80rpx;
@@ -630,7 +487,6 @@
 		margin-bottom: 30rpx;
 		box-sizing: border-box;
 	}
-
 
 	.feedback-input {
 		height: 300rpx;

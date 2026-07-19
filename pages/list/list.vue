@@ -20,9 +20,7 @@
 		</view>
 		<view class="nothing" v-else-if="goodsList.length === 0 && !isLoading">
 			<text class="font">--您还未添加商品--</text>
-			<image class="empty-icon"
-				src="https://env-00jxt6l7w3we.normal.cloudstatic.cn/showPic/%E5%B1%8F%E5%B9%95%E6%88%AA%E5%9B%BE%202025-03-23%20135635.png">
-			</image>
+			<image class="empty-icon" src="/static/empty-cart.png"></image>
 		</view>
 
 		<!-- 商品详情弹窗 -->
@@ -31,15 +29,18 @@
 </template>
 
 <script>
-	const goodsCloudObj = uniCloud.importObject('goodsInfoObj');
+	import {
+		getGoodsList
+	} from '@/utils/localdb.js';
+
 	export default {
 		data() {
 			return {
-				goodsList: [], // 存储商品列表数据
-				page: 1, // 当前页码
-				pageSize: 20, // 每页数据量
-				isLoading: false, // 是否正在加载数据
-				isNoMore: false, // 是否已经没有更多数据
+				goodsList: [],
+				page: 1,
+				pageSize: 20,
+				isLoading: false,
+				isNoMore: false,
 				showPopup: false,
 				currentGoods: {}
 			};
@@ -48,7 +49,6 @@
 			this.getGoods();
 		},
 		onPullDownRefresh() {
-			console.log(123);
 			this.page = 1;
 			this.pageSize = 20;
 			this.goodsList = []
@@ -56,42 +56,35 @@
 			this.getGoods();
 		},
 		onReachBottom() {
-			console.log('bottom')
 			this.getGoods();
 		},
 		methods: {
-			async getGoods() {
+			getGoods() {
 				if (this.isLoading || this.isNoMore) {
 					return;
 				}
 				this.isLoading = true;
-				const result = await goodsCloudObj.getGoodsList({
-					page: this.page,
-					pageSize: this.pageSize
-				});
-
-				if (result.code === 0) {
-					if (result.data.length < this.pageSize) {
-						this.isNoMore = true;
-					}
-					this.goodsList = [...this.goodsList, ...result.data];
-					this.page++;
-				} else if (result.code === -1) {
-					uni.showToast({
-						title: '未登录/登录过期',
-						icon: 'none'
+				try {
+					const result = getGoodsList({
+						page: this.page,
+						pageSize: this.pageSize
 					});
-					this.isLoading = false;
-					uni.stopPullDownRefresh();
-					setTimeout(() => {
-						uni.navigateTo({
-							url: '/uni_modules/uni-id-pages/pages/login/login-withoutpwd'
-						})
-					}, 1000)
-					return
-				} else {
+
+					if (result.code === 0) {
+						if (result.data.length < this.pageSize) {
+							this.isNoMore = true;
+						}
+						this.goodsList = [...this.goodsList, ...result.data];
+						this.page++;
+					} else {
+						uni.showToast({
+							title: result.msg || '获取失败',
+							icon: 'none'
+						});
+					}
+				} catch (e) {
 					uni.showToast({
-						title: result.msg,
+						title: '获取失败',
 						icon: 'none'
 					});
 				}

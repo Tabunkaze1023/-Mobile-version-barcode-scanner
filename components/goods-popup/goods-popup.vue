@@ -53,7 +53,10 @@
 </template>
 
 <script>
-	const goodsInfoObj = uniCloud.importObject('goodsInfoObj')
+	import {
+		updateGoods,
+		removeGoods
+	} from '@/utils/localdb.js'
 
 	export default {
 		name: 'goods-popup',
@@ -82,12 +85,6 @@
 			}
 		},
 		methods: {
-			gotoLogin() {
-				uni.navigateTo({
-					url: '/uni_modules/uni-id-pages/pages/login/login-withoutpwd'
-				})
-			},
-
 			cancel() {
 				this.isEditing = false
 				this.$emit('update:show', false)
@@ -99,16 +96,16 @@
 				this.isEditing = false
 				this.localGoods = JSON.parse(JSON.stringify(this.goods))
 			},
-			async handleConfirm() {
+			handleConfirm() {
 				try {
-					if(this.localGoods.goods_name === ''){
+					if (this.localGoods.goods_name === '') {
 						uni.showToast({
 							title: '名称必填',
 							icon: 'none'
 						});
 						return
 					}
-					
+
 					this.localGoods.goods_price = parseFloat(this.localGoods.goods_price)
 					if (isNaN(this.localGoods.goods_price) || this.localGoods.goods_price < 0) {
 						uni.showToast({
@@ -117,26 +114,21 @@
 						});
 						return
 					}
-					
-					if(this.localGoods.goods_num){
+
+					if (this.localGoods.goods_num) {
 						this.localGoods.goods_num = parseFloat(this.localGoods.goods_num)
 					}
 
-					const res = await goodsInfoObj.updateGoods(this.localGoods)
-					console.log(res)
-					if (res.code === -1) {
+					const res = updateGoods(this.localGoods)
+					if (res.code === 0) {
+						this.isEditing = false
+						this.$emit('refresh')
+					} else {
 						uni.showToast({
-							title: '未登录/登录过期',
+							title: res.msg || '更新失败',
 							icon: 'none'
 						})
-						setTimeout(() => {
-							this.gotoLogin()
-						}, 1000)
-						return
 					}
-					this.isEditing = false
-					this.$emit('refresh')
-
 				} catch (e) {
 					console.log(e)
 					uni.showToast({
@@ -145,32 +137,29 @@
 					})
 				}
 			},
-			async handleDelete() {
+			handleDelete() {
 				uni.showModal({
 					title: '提示',
 					content: '确定要删除该商品吗？',
-					success: async (res) => {
+					success: (res) => {
 						if (res.confirm) {
 							try {
-								const rescode = await goodsInfoObj.removeGoods({
+								const rescode = removeGoods({
 									_id: this.goods._id
 								})
-								if (rescode.code === -1) {
+								if (rescode.code === 0) {
 									uni.showToast({
-										title: '未登录/登录过期',
+										title: '删除成功',
+										icon: 'success'
+									})
+									this.cancel()
+									this.$emit('refresh')
+								} else {
+									uni.showToast({
+										title: rescode.msg || '删除失败',
 										icon: 'none'
 									})
-									setTimeout(() => {
-										this.gotoLogin()
-									}, 1000)
-									return
 								}
-								uni.showToast({
-									title: '删除成功',
-									icon: 'success'
-								})
-								this.cancel()
-								this.$emit('refresh')
 							} catch (e) {
 								uni.showToast({
 									title: '删除失败',

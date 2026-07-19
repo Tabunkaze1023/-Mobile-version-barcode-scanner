@@ -22,37 +22,12 @@
 			"style": {
 				"navigationBarTitleText": "我的"
 			}
-		}, {
-			"path": "uni_modules/uni-id-pages/pages/login/login-withoutpwd",
-			"style": {
-				"navigationBarTitleText": "微信登录"
-			}
-		}, {
-			"path": "uni_modules/uni-id-pages/pages/common/webview/webview",
-			"style": {
-				"enablePullDownRefresh": false,
-				"navigationBarTitleText": ""
-			}
 		},
 		{
 			"path": "pages/list/list",
 			"style": {
 				"navigationBarTitleText": "商品",
 				"enablePullDownRefresh": true
-			}
-		},
-		{
-			"path" : "uni_modules/uni-id-pages/pages/common/PrivacyPolicy/PrivacyPolicy",
-			"style" : 
-			{
-				"navigationBarTitleText" : "用户服务协议"
-			}
-		},
-		{
-			"path" : "uni_modules/uni-id-pages/pages/common/UserAgreement/UserAgreement",
-			"style" : 
-			{
-				"navigationBarTitleText" : "隐私政策条款"
 			}
 		}
 	],
@@ -89,9 +64,6 @@
 				"selectedIconPath": "static/tabBar/my-active.png"
 			}
 		]
-	},
-	"uniIdRouter": {
-		
 	},
 	"subPackages": [{
 		"root": "pages/subpack",

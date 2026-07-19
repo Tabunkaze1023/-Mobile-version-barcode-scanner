@@ -1,4 +1,4 @@
-# 手机版扫码枪项目说明文档
+# 码上识物铺 - 本地版
 
 ## 项目概述
 本项目是一款基于移动端的商品管理系统，通过集成条码扫描技术实现快速商品信息管理。支持主流条形码格式（EAN-13/UPC-A等）解析，适用于零售店的商品扫码查询，商品结算等场景。核心功能包括：
@@ -6,42 +6,41 @@
 - ​**数据交互**：Excel格式数据导入导出
 - ​**商品管理**：完整的CRUD操作
 
+## 重要变更说明
+本版本已移除所有 uniCloud 云端功能，改造为完全本地运行版本：
+- 所有商品数据保存在本地存储 (uni.setStorageSync)
+- 用户信息保存在本地，无需登录
+- 头像图片保存在本地文件系统
+- Excel 导入/导出在本地完成
+- 反馈意见保存在本地
+
 ## 使用方法
 
 ### 环境要求
 
-- Node.js v20.0+
-
 - HBuilderX 4.0+
-
-- 微信开发者工具最新版
-
 - npm 或 yarn 包管理工具
 
-# 开通支付宝云服务
+### 安装依赖
 
-1. 打开uniCloud Web控制台
+1. 在项目根目录右击使用命令行窗口打开目录
+2. 执行 `npm install` 安装 node_modules 依赖
 
-2. 右击cloudfunctions，上传所有云函数及公共模块
+### 打包为手机 App
 
-3. 右击database，上传所有DB Schema
+1. 在 HBuilderX 中打开项目
+2. 点击菜单 "发行" -> "原生App-云打包"
+3. 选择 Android/iOS 平台
+4. 使用标准基座或自定义基座打包
 
-# 安装依赖
+### 运行调试
 
-1. 在项目根目录右击使用命令行窗口打开目录，执行npm install 安装node_modules依赖
+1. 在 HBuilderX 中选择 "运行" -> "运行到手机或模拟器" -> "运行到Android App基座"
+2. 使用标准基座即可调试所有功能
 
-# 小程序配置
+## 注意事项
 
-1. 微信公众平台获取appid
-
-2. 在manifest.json中配置小程序appid
-
-3. 在\uni_modules\uni-config-center\uniCloud\cloudfunctions\common\uni-config-center\uni-id\config.josn配置微信的appid和appsecret
-
-# 运行
-
-1. 在HBuilderX中选择”运行“->"运行到小程序模拟器"
-
-## 小程序体验入口
-- 名称：我的物品录
-- ![gh_401c931e7c59_258](https://github.com/user-attachments/assets/3e00847d-66b3-4bdd-9985-ad49cd3137c9)
+1. **避免白屏问题**：本项目已移除所有 uniCloud 相关代码，使用本地存储替代。所有页面均使用标准 uni-app API，可在 HBuilderX 标准基座下正常运行。
+2. **扫码功能**：使用 `uni.scanCode` API，需要设备有摄像头。
+3. **Excel 导入**：在 App 端使用 `uni.chooseFile` 选择文件，需要 Android 文件读取权限。
+4. **数据备份**：所有数据保存在本地，卸载 App 会清除数据。请定期使用"导出 Excel"功能备份。

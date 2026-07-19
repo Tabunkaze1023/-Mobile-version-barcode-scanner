@@ -1,14 +1,13 @@
 <template>
 	<view class="container">
 		<!-- 扫码区域 -->
-		<view class="camera-section">
-			<camera device-position="back" flash="off" class="camera" mode="scanCode"
-				@scancode="handleScanWithThrottle" />
-			<view class="scan-overlay">
-				<view class="scan-line"></view>
+		<view class="scan-section">
+			<view class="scan-button" @click="startScan">
+				<text class="iconfont icon-scan"></text>
+				<text class="scan-text">点击扫码添加</text>
 			</view>
 			<view class="scan-tips">
-				<text class="tips-text">将商品二维码放入框内</text>
+				<text class="tips-text">将商品条形码放入框内扫描</text>
 			</view>
 		</view>
 
@@ -64,10 +63,9 @@
 </template>
 
 <script>
-	const goodsInfoObj = uniCloud.importObject('goodsInfoObj')
 	import {
-		store
-	} from '@/uni_modules/uni-id-pages/common/store.js'
+		findGoods
+	} from '@/utils/localdb.js'
 
 	export default {
 		data() {
@@ -85,66 +83,60 @@
 			}
 		},
 		methods: {
-			// 添加限流处理方法
-			handleScanWithThrottle(e) {
+			async startScan() {
+				if (this.scanning) return
 				const currentTime = Date.now()
-				if (this.scanning) {
-					return
-				}
-
-				if (currentTime - this.lastScanTime < 2000) {
+				if (currentTime - this.lastScanTime < 1000) {
 					return
 				}
 				this.lastScanTime = currentTime
 
-				// 调用原来的扫码处理方法
-				this.handleScan(e)
-
-
+				try {
+					const res = await uni.scanCode({
+						scanType: ['barCode', 'qrCode']
+					})
+					this.handleScanCode(res.result)
+				} catch (e) {
+					uni.showToast({
+						title: '扫描取消',
+						icon: 'none'
+					})
+				}
 			},
 
-			async handleScan(e) {
+			handleScanCode(code) {
 				if (this.scanning) return
 				this.scanning = true
 				try {
-					const code = e.detail.result
-					console.log('handleScan', code)
 					// 检查是否已存在
 					const existingItem = this.goodsList.find(item => item.goods_sn === code)
 					if (existingItem) {
-						// 已存在则直接增加数量
 						const index = this.goodsList.indexOf(existingItem)
 						this.updateQuantity(index, 1)
 						this.scanning = false
 						return
 					}
 
-					const res = await goodsInfoObj.findGoods(code)
+					const res = findGoods(code)
 
 					if (res.code === 0) {
 						const goods = res.data
-						// 添加新商品
 						this.goodsList.unshift({
 							...goods,
 							quantity: 1,
 							isNew: true
 						})
 
-						// 移除新商品标记（用于动画）
 						setTimeout(() => {
-							this.goodsList[0].isNew = false
+							if (this.goodsList[0]) {
+								this.goodsList[0].isNew = false
+							}
 						}, 500)
 
-					} else if (res.code === -1) {
-						setTimeout(() => {
-							uni.navigateTo({
-								url: '/uni_modules/uni-id-pages/pages/login/login-withoutpwd'
-							})
-						}, 1000)
 					} else {
 						uni.showToast({
-							title: '商品不存在',
-							icon: 'error'
+							title: '商品不存在，请先在首页添加',
+							icon: 'none'
 						})
 					}
 				} catch (e) {
@@ -196,44 +188,47 @@
 		background: #f5f5f5;
 	}
 
-	.camera-section {
+	.scan-section {
 		position: relative;
 		width: 100%;
-		height: 350rpx;
+		padding: 40rpx 0;
 		background: #000;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
 	}
 
-	.camera {
-		width: 100%;
-		height: 100%;
+	.scan-button {
+		width: 280rpx;
+		height: 280rpx;
+		background: #007aff;
+		border-radius: 140rpx;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		box-shadow: 0 16rpx 32rpx rgba(0, 122, 255, 0.2);
 	}
 
-	.scan-overlay {
-		position: absolute;
-		top: 50%;
-		left: 50%;
-		transform: translate(-50%, -50%);
-		width: 100%;
-		height: 400rpx;
-		border: 2rpx solid rgba(255, 255, 255, 0.6);
-		border-radius: 20rpx;
+	.scan-button:active {
+		transform: scale(0.95);
 	}
 
-	.scan-line {
-		position: absolute;
-		top: 0;
-		left: 0;
-		width: 100%;
-		height: 4rpx;
-		background: #007AFF;
-		animation: scan 2s linear infinite;
+	.scan-button .icon-scan {
+		font-size: 80rpx;
+		color: #fff;
+		margin-bottom: 16rpx;
+	}
+
+	.scan-text {
+		font-size: 28rpx;
+		color: #fff;
+		font-weight: 500;
 	}
 
 	.scan-tips {
-		position: absolute;
-		bottom: 40rpx;
-		left: 0;
-		right: 0;
+		margin-top: 24rpx;
 		text-align: center;
 	}
 
@@ -421,20 +416,6 @@
 		font-size: 40rpx;
 		color: #ff3b30;
 		font-weight: 600;
-	}
-
-	@keyframes scan {
-		0% {
-			top: 0;
-		}
-
-		50% {
-			top: 100%;
-		}
-
-		100% {
-			top: 0;
-		}
 	}
 
 	@keyframes slideIn {
