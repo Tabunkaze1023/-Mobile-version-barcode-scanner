@@ -1,5 +1,6 @@
 {
-	"pages": [{
+	"pages": [
+		{
 			"path": "pages/home/home",
 			"style": {
 				"navigationBarTitleText": "首页"
@@ -22,37 +23,12 @@
 			"style": {
 				"navigationBarTitleText": "我的"
 			}
-		}, {
-			"path": "uni_modules/uni-id-pages/pages/login/login-withoutpwd",
-			"style": {
-				"navigationBarTitleText": "微信登录"
-			}
-		}, {
-			"path": "uni_modules/uni-id-pages/pages/common/webview/webview",
-			"style": {
-				"enablePullDownRefresh": false,
-				"navigationBarTitleText": ""
-			}
 		},
 		{
 			"path": "pages/list/list",
 			"style": {
 				"navigationBarTitleText": "商品",
 				"enablePullDownRefresh": true
-			}
-		},
-		{
-			"path" : "uni_modules/uni-id-pages/pages/common/PrivacyPolicy/PrivacyPolicy",
-			"style" : 
-			{
-				"navigationBarTitleText" : "用户服务协议"
-			}
-		},
-		{
-			"path" : "uni_modules/uni-id-pages/pages/common/UserAgreement/UserAgreement",
-			"style" : 
-			{
-				"navigationBarTitleText" : "隐私政策条款"
 			}
 		}
 	],
@@ -65,12 +41,14 @@
 	"tabBar": {
 		"color": "#9799a5",
 		"selectedColor": "#28B389",
-		"list": [{
+		"list": [
+			{
 				"text": "首页",
 				"pagePath": "pages/home/home",
 				"iconPath": "static/tabBar/scan.png",
 				"selectedIconPath": "static/tabBar/scan-active.png"
-			}, {
+			},
+			{
 				"text": "结算",
 				"pagePath": "pages/complate/complate",
 				"iconPath": "static/tabBar/checkout.png",
@@ -90,18 +68,18 @@
 			}
 		]
 	},
-	"uniIdRouter": {
-		
-	},
-	"subPackages": [{
-		"root": "pages/subpack",
-		"pages": [{
-			"path": "explanation/explanation",
-			"style": {
-				"navigationBarTitleText": "",
-				"enablePullDownRefresh": false
-			}
-
-		}]
-	}]
+	"subPackages": [
+		{
+			"root": "pages/subpack",
+			"pages": [
+				{
+					"path": "explanation/explanation",
+					"style": {
+						"navigationBarTitleText": "导入说明",
+						"enablePullDownRefresh": false
+					}
+				}
+			]
+		}
+	]
 }

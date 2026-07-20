@@ -9,7 +9,7 @@
 			<view class="popup-body">
 				<view class="form-item">
 					<text class="label">商品条形码</text>
-					<input v-if="isEditing" v-model="localGoods.goods_sn" class="input" placeholder="请输入商品名称" />
+					<input v-if="isEditing" v-model="localGoods.goods_sn" class="input" placeholder="请输入商品条形码" />
 					<text v-else class="value">{{goods.goods_sn || '暂未填写'}}</text>
 				</view>
 
@@ -53,7 +53,7 @@
 </template>
 
 <script>
-	const goodsInfoObj = uniCloud.importObject('goodsInfoObj')
+	import { updateGoods, removeGoods } from '@/utils/storage.js'
 
 	export default {
 		name: 'goods-popup',
@@ -82,89 +82,66 @@
 			}
 		},
 		methods: {
-			gotoLogin() {
-				uni.navigateTo({
-					url: '/uni_modules/uni-id-pages/pages/login/login-withoutpwd'
-				})
-			},
-
 			cancel() {
 				this.isEditing = false
 				this.$emit('update:show', false)
 			},
+
 			handleEdit() {
 				this.isEditing = true
 			},
+
 			handleCancel() {
 				this.isEditing = false
 				this.localGoods = JSON.parse(JSON.stringify(this.goods))
 			},
-			async handleConfirm() {
+
+			handleConfirm() {
 				try {
-					if(this.localGoods.goods_name === ''){
+					if (this.localGoods.goods_name === '') {
 						uni.showToast({
 							title: '名称必填',
 							icon: 'none'
-						});
+						})
 						return
 					}
-					
+
 					this.localGoods.goods_price = parseFloat(this.localGoods.goods_price)
 					if (isNaN(this.localGoods.goods_price) || this.localGoods.goods_price < 0) {
 						uni.showToast({
 							title: '价格要求为数字且大于等于0',
 							icon: 'none'
-						});
+						})
 						return
 					}
-					
-					if(this.localGoods.goods_num){
+
+					if (this.localGoods.goods_num) {
 						this.localGoods.goods_num = parseFloat(this.localGoods.goods_num)
 					}
 
-					const res = await goodsInfoObj.updateGoods(this.localGoods)
-					console.log(res)
-					if (res.code === -1) {
-						uni.showToast({
-							title: '未登录/登录过期',
-							icon: 'none'
-						})
-						setTimeout(() => {
-							this.gotoLogin()
-						}, 1000)
-						return
-					}
+					updateGoods(this.localGoods)
 					this.isEditing = false
+					uni.showToast({
+						title: '更新成功',
+						icon: 'success'
+					})
 					this.$emit('refresh')
-
 				} catch (e) {
-					console.log(e)
 					uni.showToast({
 						title: '更新失败',
 						icon: 'error'
 					})
 				}
 			},
-			async handleDelete() {
+
+			handleDelete() {
 				uni.showModal({
 					title: '提示',
 					content: '确定要删除该商品吗？',
-					success: async (res) => {
+					success: (res) => {
 						if (res.confirm) {
 							try {
-								const rescode = await goodsInfoObj.removeGoods({
-									_id: this.goods._id
-								})
-								if (rescode.code === -1) {
-									uni.showToast({
-										title: '未登录/登录过期',
-										icon: 'none'
-									})
-									setTimeout(() => {
-										this.gotoLogin()
-									}, 1000)
-									return
-								}
+								removeGoods(this.goods._id)
 								uni.showToast({
 									title: '删除成功',
 									icon: 'success'
@@ -235,7 +212,6 @@
 		margin-bottom: 10rpx;
 	}
 
-
 	.label {
 		font-size: 28rpx;
 		color: #666;
@@ -244,13 +220,12 @@
 	}
 
 	.input {
-		height: 80rpx;
+		height: 70rpx;
 		border: 2rpx solid #ddd;
 		border-radius: 16rpx;
 		padding: 0 24rpx;
 		font-size: 32rpx;
 		transition: all 0.3s;
-		height: 70rpx;
 	}
 
 	.input:focus {
@@ -301,24 +276,12 @@
 	}
 
 	@keyframes fadeIn {
-		from {
-			opacity: 0;
-		}
-
-		to {
-			opacity: 1;
-		}
+		from { opacity: 0; }
+		to { opacity: 1; }
 	}
 
 	@keyframes slideIn {
-		from {
-			transform: translateY(20px);
-			opacity: 0;
-		}
-
-		to {
-			transform: translateY(0);
-			opacity: 1;
-		}
+		from { transform: translateY(20px); opacity: 0; }
+		to { transform: translateY(0); opacity: 1; }
 	}
 </style>

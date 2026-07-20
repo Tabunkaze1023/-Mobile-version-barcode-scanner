@@ -33,14 +33,11 @@
 		
 		<!-- 商品详情弹窗 -->
 		<goods-popup :show="showPopup" :goods="currentGoods" @update:show="showPopup = $event" @refresh="refreshList" />
-		
 	</view>
 </template>
 
 <script>
-
-
-	const goodsInfoObj = uniCloud.importObject('goodsInfoObj')
+	import { searchGoods } from '@/utils/storage.js'
 
 	export default {
 		data() {
@@ -64,7 +61,7 @@
 				this.goodsList = []
 				this.searched = false
 			},
-			async handleSearch() {
+			handleSearch() {
 				if (!this.searchKeyword.trim()) {
 					uni.showToast({
 						title: '请输入搜索关键词',
@@ -76,35 +73,17 @@
 				this.page = 1
 				this.hasMore = true
 				this.searched = true
-				await this.searchGoods()
+				this.doSearch()
 			},
-			async searchGoods() {
+			doSearch() {
 				try {
-					const res = await goodsInfoObj.searchGoods({
-						keyword: this.searchKeyword,
-						page: this.page,
-						pageSize: this.pageSize
-					})
-					if(res.code===-1){
-						uni.showToast({
-							title: '未登录/登录过期',
-							icon:'none'
-						})
-						setTimeout(()=>{
-							uni.navigateTo({
-								url: '/uni_modules/uni-id-pages/pages/login/login-withoutpwd'
-							})
-						},1000)
-						return
-					}
-
+					const result = searchGoods(this.searchKeyword, this.page, this.pageSize)
 					if (this.page === 1) {
-						this.goodsList = res.data
+						this.goodsList = result
 					} else {
-						this.goodsList = [...this.goodsList, ...res.data]
+						this.goodsList = [...this.goodsList, ...result]
 					}
-
-					this.hasMore = res.data.length === this.pageSize
+					this.hasMore = result.length === this.pageSize
 				} catch (e) {
 					uni.showToast({
 						title: '搜索失败',
@@ -112,10 +91,10 @@
 					})
 				}
 			},
-			async loadMore() {
+			loadMore() {
 				if (!this.hasMore) return
 				this.page++
-				await this.searchGoods()
+				this.doSearch()
 			},
 			showGoodsDetail(goods) {
 				this.currentGoods = goods
@@ -124,8 +103,7 @@
 			refreshList() {
 				this.handleSearch()
 				this.showPopup = false
-			},
-
+			}
 		}
 	}
 </script>
@@ -206,18 +184,11 @@
 		padding-top: 200rpx;
 	}
 
-	.empty-image {
-		width: 200rpx;
-		height: 200rpx;
-		margin-bottom: 20rpx;
-	}
-
 	.empty-text {
 		font-size: 28rpx;
 		color: #999;
 	}
 
-	/* 添加动画效果 */
 	.goods-item {
 		animation: slideIn 0.3s ease-out;
 		margin-bottom: 17rpx;
@@ -228,7 +199,6 @@
 			opacity: 0;
 			transform: translateY(20rpx);
 		}
-
 		to {
 			opacity: 1;
 			transform: translateY(0);

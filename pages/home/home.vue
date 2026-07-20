@@ -22,7 +22,6 @@
 			</view>
 		</view>
 
-
 		<!-- 商品信息弹窗 -->
 		<goods-popup :show="showGoodsPopup" :goods="currentGoods" @update:show="showGoodsPopup = $event"
 			@refresh="refreshGoods" />
@@ -50,7 +49,7 @@
 </template>
 
 <script>
-	const goodsInfoObj = uniCloud.importObject('goodsInfoObj')
+	import { findGoodsBySn, addGoods } from '@/utils/storage.js'
 
 	export default {
 		data() {
@@ -62,33 +61,24 @@
 					goods_price: '',
 					goods_notes: '',
 					goods_sn: '',
-					goods_num:''
+					goods_num: ''
 				}
 			}
 		},
 		methods: {
 			onShareAppMessage(res) {
-				console.log(res);
-				if (res.from === 'menu') { // button：来自页面内分享按钮
+				if (res.from === 'menu') {
 					return {
 						title: '我的物品录',
-						path: '/pages/home/home',
-						imageUrl: 'https://env-00jxt6l7w3we.normal.cloudstatic.cn/showPic/%E5%B1%8F%E5%B9%95%E6%88%AA%E5%9B%BE%202025-03-02%20170114.png'
+						path: '/pages/home/home'
 					}
 				}
 			},
 
 			onShareTimeline() {
 				return {
-					title: '我的物品录',
-					imageUrl: 'https://env-00jxt6l7w3we.normal.cloudstatic.cn/showPic/%E5%B1%8F%E5%B9%95%E6%88%AA%E5%9B%BE%202025-03-02%20170114.png'
-				};
-			},
-
-			gotoLogin() {
-				uni.navigateTo({
-					url: '/uni_modules/uni-id-pages/pages/login/login-withoutpwd'
-				})
+					title: '我的物品录'
+				}
 			},
 
 			goToSearch() {
@@ -104,7 +94,7 @@
 					goods_price: '',
 					goods_notes: '',
 					goods_sn: '',
-					goods_num:''
+					goods_num: ''
 				}
 			},
 
@@ -122,21 +112,12 @@
 				}
 			},
 
-			async handleScanResult(code) {
+			handleScanResult(code) {
 				try {
-					const res = await goodsInfoObj.findGoods(code)
-					if (res.code === 0) {
-						this.currentGoods = res.data
+					const goods = findGoodsBySn(code)
+					if (goods) {
+						this.currentGoods = goods
 						this.showGoodsPopup = true
-					} else if(res.code===-1){
-						uni.showToast({
-							title: '未登录/登录过期',
-							icon:'none'
-						})
-						setTimeout(()=>{
-							this.gotoLogin()
-						},1000)
-						return
 					} else {
 						this.newGoods.goods_sn = code
 						uni.showModal({
@@ -157,53 +138,42 @@
 				}
 			},
 
-			async confirmAdd() {
+			confirmAdd() {
 				try {
-					if(this.newGoods.goods_name === ''){
+					if (this.newGoods.goods_name === '') {
 						uni.showToast({
 							title: '名称必填',
 							icon: 'none'
-						});
+						})
 						return
 					}
-					
+
 					this.newGoods.goods_price = parseFloat(this.newGoods.goods_price)
 					if (isNaN(this.newGoods.goods_price) || this.newGoods.goods_price < 0) {
 						uni.showToast({
 							title: '价格要求为数字且大于等于0',
 							icon: 'none'
-						});
+						})
 						return
 					}
-					
-					if(this.newGoods.goods_num){
+
+					if (this.newGoods.goods_num) {
 						this.newGoods.goods_num = parseFloat(this.newGoods.goods_num)
 					}
-					
-					const res = await goodsInfoObj.addGoods(this.newGoods)
-					if(res.code===-1){
-						uni.showToast({
-							title: '未登录/登录过期',
-							icon:'none'
-						})
-						setTimeout(()=>{
-							this.gotoLogin()
-						},1000)
-						return
-					}else{
-						uni.showToast({
-							title: '添加成功',
-							icon: 'success'
-						})
-					}
-					
+
+					addGoods(this.newGoods)
+					uni.showToast({
+						title: '添加成功',
+						icon: 'success'
+					})
+
 					this.$refs.addPopup.close()
 					this.newGoods = {
 						goods_name: '',
 						goods_price: '',
 						goods_notes: '',
 						goods_sn: '',
-						goods_num:''
+						goods_num: ''
 					}
 				} catch (e) {
 					uni.showToast({
@@ -212,6 +182,7 @@
 					})
 				}
 			},
+
 			closeAddPopup() {
 				this.$refs.addPopup.close()
 				this.newGoods = {
@@ -219,11 +190,11 @@
 					goods_price: '',
 					goods_notes: '',
 					goods_sn: '',
-					goods_num:''
+					goods_num: ''
 				}
 			},
+
 			refreshGoods() {
-				// 刷新商品信息
 				this.handleScanResult(this.currentGoods.goods_sn)
 			}
 		}
@@ -295,10 +266,6 @@
 		font-weight: 500;
 	}
 
-	.uni-popup__wrapper {
-		width: 600rpx;
-	}
-
 	.add-popup {
 		background: #fff;
 		border-radius: 32rpx;
@@ -332,7 +299,6 @@
 		margin-bottom: 24rpx;
 		font-size: 32rpx;
 	}
-
 
 	.add-input:focus {
 		box-shadow: 0 0 10rpx rgba(0, 0, 0, 0.1);

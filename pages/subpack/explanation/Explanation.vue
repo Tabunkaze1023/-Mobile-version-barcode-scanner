@@ -9,21 +9,18 @@
 			<text class="h2">一、文档概述：</text>
 			<br />
 			<text class="p">该文档名为 ImportModel.xlsx，作为导入商品信息模板。</text>
-			<button class="btn" @tap="copyText">点击获取下载连接</button>
+			<text class="p">模板文件可在项目 static 目录下获取。</text>
 		</view>
-		<!-- 二、工作表结构 -->
+		<!-- 二、查重覆盖规则 -->
 		<view class="section">
 			<text class="h2">二、查重覆盖规则说明：</text>
 			<br />
 			<text class="p">导入时，先按商品条形码查询是否有重复商品，有则覆盖；条形码无重复，再按商品名称查询，有重复同样覆盖，都无重复才作为新数据导入。
 			</text>
-
 		</view>
 
 		<view class="section">
-			<text class="h2">三、导入例子如下图：</text>
-			<!-- 插入图片 -->
-			<image class="img" :src="imageUrl" mode="widthFix"></image>
+			<text class="h2">三、表格列说明：</text>
 			<view class="table">
 				<view class="table-header">
 					<view class="table-cell">列名</view>
@@ -46,8 +43,8 @@
 	export default {
 		data() {
 			return {
-				imageUrl: 'https://env-00jxt6l7w3we.normal.cloudstatic.cn/showPic/%E5%B1%8F%E5%B9%95%E6%88%AA%E5%9B%BE%202025-03-21%20203123.png',
-				tableBody: [{
+				tableBody: [
+					{
 						name: '商品条形码 (选填)',
 						desc: '用于唯一标识商品的条形码信息。用于商品的识别操作。',
 						isBold: true
@@ -73,40 +70,16 @@
 						isBold: true
 					}
 				]
-			};
-		},
-	
-		methods:{
-			copyText() {
-			      uni.setClipboardData({
-			        data: 'https://env-00jxt6l7w3we.normal.cloudstatic.cn/model/ImportModel2.xlsx',
-			        success() {
-			          uni.showToast({
-			            title: '复制成功',
-			            icon: 'none'
-			          });
-			        },
-			        fail(err) {
-			          uni.showToast({
-			            title: '复制失败',
-			            icon: 'none'
-			          });
-			          console.error('复制失败', err);
-			        }
-			      });
-			    }
+			}
 		}
-	};
+	}
 </script>
 
 <style lang="scss">
 	.container {
 		padding: 20rpx;
 	}
-	.btn{
-		margin: 24rpx 0;
-		border: 1px solid #000;
-	}
+
 	.title {
 		text-align: center;
 		margin-bottom: 30rpx;
@@ -134,14 +107,9 @@
 		color: #666;
 	}
 
-	.img {
-		width: 100%;
-		margin-top: 20rpx;
-		margin-bottom: 40rpx;
-	}
-
 	.table {
 		width: 100%;
+		margin-top: 20rpx;
 	}
 
 	.table-header {
